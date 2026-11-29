@@ -1,10 +1,11 @@
 from kivymd.app import MDApp
-from kivy.uix.screenmanager import ScreenManager
+from kivy.uix.screenmanager import ScreenManager, SlideTransition
 from views.login_screen import LoginScreen
 from views.home_screen import HomeScreen 
 from views.module_screen import ModuleScreen
 from views.cost_calculator_screen import CostCalculatorScreen
 from views.recetas_screen import RecetasScreen
+from views.productos_screen import ProductosScreen
 from views.ingenieria_menu_screen import IngenieriaMenuScreen
 from views.menu_visual_screen import MenuVisualScreen
 from views.plantillas_screen import PlantillasScreen
@@ -75,9 +76,9 @@ class SmartCostApp(MDApp):
         Window.softinput_mode = "below_target"
         Window.bind(on_keyboard=self._tecla)
 
-        sm = ScreenManager()
+        sm = ScreenManager(transition=SlideTransition(duration=0.18))  # por defecto 0.4 s
         pantallas = [LoginScreen, HomeScreen, CostCalculatorScreen, RecetasScreen, IngenieriaMenuScreen, MenuVisualScreen, PlantillasScreen,
-                     UnidadesScreen, ConfirmarInsumoScreen]
+                     UnidadesScreen, ConfirmarInsumoScreen, ProductosScreen]
 
    
         for pantalla in pantallas:
@@ -93,7 +94,7 @@ class SmartCostApp(MDApp):
         sm.add_widget(ModuleScreen(
             name="acerca_de", 
             title="Acerca de", 
-            description="App para calcular costos reales y controlar la rentabilidad del menú en pequeños negocios gastronómicos. Python + Kivy/KivyMD + JSON."
+            description="Gestión de costos y rentabilidad para pequeños negocios: cafeterías, minimarkets, almacenes y locales de comida. Python + Kivy/KivyMD + JSON."
         ))
         
         registrar_evento("app_abierta", {"pantalla_inicial": "login"})

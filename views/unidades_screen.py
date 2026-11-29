@@ -25,7 +25,7 @@ from kivymd.uix.textfield import MDTextField, MDTextFieldHintText
 
 from models import confirmaciones as conf, storage
 from services.calculo_costos import UNIDADES
-from views import marca
+from views import estado, marca
 from views.utils import alto_segun_texto, set_texto_boton
 
 LISTA, DETALLE = "confirmar_unidades", "confirmar_insumo"
@@ -139,9 +139,9 @@ class UnidadesScreen(MDScreen):
         self.filtro = "pendientes"
         raiz = MDBoxLayout(orientation="vertical")
 
-        cab = cabecera("Mis Recetas", lambda: setattr(self.manager, "current", "mis_recetas"))
-        cab.add_widget(etiqueta("Unidades de tus insumos", "26sp", negrita=True))
-        cab.add_widget(etiqueta("Dinos cómo compras cada insumo para llevar inventario y cotizar con el "
+        cab = cabecera("Recetas y preparados", lambda: setattr(self.manager, "current", "mis_recetas"))
+        cab.add_widget(etiqueta("Unidades de tus ingredientes", "26sp", negrita=True))
+        cab.add_widget(etiqueta("Dinos cómo compras cada ingrediente para llevar inventario y cotizar con el "
                                 "último precio. Tus recetas no cambian.", color=TEXTO_SUAVE))
         raiz.add_widget(cab)
 
@@ -179,13 +179,17 @@ class UnidadesScreen(MDScreen):
         self.add_widget(raiz)
 
     def on_pre_enter(self, *args):
-        self.refrescar()
+        self.refrescar(forzar=False)
 
     def _filtrar(self, clave):
         self.filtro = clave
         self.refrescar()
 
-    def refrescar(self):
+    def refrescar(self, forzar=True):
+        if not hasattr(self, "_dibujada"):
+            self._dibujada = estado.Recordar()
+        if self._dibujada.igual(self.filtro) and not forzar:
+            return
         self.lista.clear_widgets()
         try:
             datos = conf.cargar()
@@ -206,7 +210,7 @@ class UnidadesScreen(MDScreen):
         for insumo in grupos[self.filtro]:
             self.lista.add_widget(self._tarjeta(insumo, datos))
         if not grupos[self.filtro]:
-            self.lista.add_widget(etiqueta("No hay insumos en este grupo.", color=TEXTO_SUAVE, halign="center"))
+            self.lista.add_widget(etiqueta("No hay ingredientes en este grupo.", color=TEXTO_SUAVE, halign="center"))
 
     def _tarjeta(self, insumo, datos):
         est = conf.estado(insumo, datos)
@@ -436,7 +440,7 @@ class ConfirmarInsumoScreen(MDScreen):
             plato, cant = self.usos[0]
             self.lbl_ejemplo.text = f"Ejemplo de tu receta: {plato} usa «{numero(cant)}»."
         else:
-            self.lbl_ejemplo.text = "Este insumo todavía no está en ninguna receta."
+            self.lbl_ejemplo.text = "Este ingrediente todavía no está en ninguna receta."
         self._impacto(compra)
 
     def _impacto(self, compra):
@@ -471,7 +475,7 @@ class ConfirmarInsumoScreen(MDScreen):
             tipo = "cambia"
             texto = ("El costo de " + ", ".join(f.plato for f in cambian[:3])
                      + (" y otras" if len(cambian) > 3 else "")
-                     + " cambiaría. Confirma solo si así es como compras y anotas este insumo.")
+                     + " cambiaría. Confirma solo si así es como compras y anotas este ingrediente.")
         elif filas:
             tipo, texto = "igual", "Tus recetas mantienen su costo."
         else:

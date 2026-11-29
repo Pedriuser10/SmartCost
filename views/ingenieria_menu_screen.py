@@ -1,4 +1,4 @@
-"""Ingeniería de menú: margen de cada plato con línea base en 0 % y sugerencias (prototipo del 2026-11-27)."""
+"""Rentabilidad (antes «Ingeniería de menú»): margen de cada preparado con línea base en 0 % y sugerencias."""
 from decimal import Decimal
 
 from kivy.graphics import Color, Rectangle, RoundedRectangle
@@ -9,10 +9,10 @@ from kivymd.uix.screen import MDScreen
 from kivymd.uix.scrollview import MDScrollView
 
 from services import escandallo
-from views import estilo as e
+from views import estado, estilo as e
 
 ROJO_BARRA = e.get_color_from_hex("#FCA5A5")
-COLUMNAS = [("PLATO", None, "left"), ("PRECIO DE VENTA", dp(130), "right"),
+COLUMNAS = [("PREPARADO", None, "left"), ("PRECIO DE VENTA", dp(130), "right"),
             ("COSTO REAL", dp(120), "right"), ("MARGEN", dp(110), "right"), ("SUGERENCIA", dp(330), "left")]
 
 
@@ -25,8 +25,8 @@ def sugerencia(resultado):
     if m >= 0:
         return "Margen bajo: sube el precio o baja costos"
     if resultado.avisos:
-        return "Pérdida: confirma las unidades de sus insumos (hoy suma paquetes completos) o sube el precio"
-    return "Pérdida: sube el precio o revisa el costo de los insumos"
+        return "Pérdida: confirma las unidades de sus ingredientes (hoy suma paquetes completos) o sube el precio"
+    return "Pérdida: sube el precio o revisa el costo de los ingredientes"
 
 
 class BarraMargen(Widget):
@@ -67,14 +67,14 @@ class IngenieriaMenuScreen(MDScreen):
         self.add_widget(scroll)
 
         textos = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(4))
-        textos.add_widget(e.etiqueta("Inicio / Ingeniería de menú", "pequeno", e.TEXTO_TENUE))
-        textos.add_widget(e.etiqueta("Ingeniería de menú", "titulo", negrita=True))
-        textos.add_widget(e.etiqueta("Rentabilidad de cada plato con la fórmula actual de costos.", "cuerpo", e.TEXTO))
+        textos.add_widget(e.etiqueta("Inicio / Rentabilidad", "pequeno", e.TEXTO_TENUE))
+        textos.add_widget(e.etiqueta("Rentabilidad", "titulo", negrita=True))
+        textos.add_widget(e.etiqueta("Margen de cada preparado con la fórmula actual de costos.", "cuerpo", e.TEXTO))
         self.contenido.add_widget(textos)
 
         self.grafico = e.tarjeta(padding=(dp(20), dp(18)), spacing=dp(14))
-        enc = MDBoxLayout(adaptive_height=True)
-        enc.add_widget(e.etiqueta("Margen por plato", "subtitulo", negrita=True))
+        enc = self.enc_grafico = MDBoxLayout(adaptive_height=True, spacing=dp(10))
+        enc.add_widget(e.etiqueta("Margen por preparado", "subtitulo", negrita=True))
         self.seg_escala = e.Segmentado(None, [("prop", "Proporcional"), ("rec", "Recortada ±100 %")],
                                        self._escala, activo="prop")
         for b in self.seg_escala.botones.values():
@@ -94,6 +94,7 @@ class IngenieriaMenuScreen(MDScreen):
     def _acomodar(self, *args):
         relleno = dp(36) if self.width >= dp(760) else dp(16)
         self.contenido.padding = (relleno, dp(28) if relleno > dp(20) else dp(20))
+        self.enc_grafico.orientation = "horizontal" if self.width >= dp(600) else "vertical"
         compacta = self.width < dp(900)
         if compacta != getattr(self, "_compacta", None):
             self._compacta = compacta
@@ -101,18 +102,22 @@ class IngenieriaMenuScreen(MDScreen):
                 self.refrescar()
 
     def on_pre_enter(self, *args):
-        self.refrescar()
+        self.refrescar(forzar=False)
 
     def _escala(self, clave):
         self.recortada = clave == "rec"
         self.refrescar()
 
-    def refrescar(self):
+    def refrescar(self, forzar=True):
+        if not hasattr(self, "_dibujada"):
+            self._dibujada = estado.Recordar()
+        if self._dibujada.igual(self.recortada, self.width < dp(900)) and not forzar:
+            return
         resumen = escandallo.resumen_platos()
         self.barras.clear_widgets()
         self.tabla.clear_widgets()
         if not resumen:
-            self.barras.add_widget(e.etiqueta("Aún no hay platos. Créalos en Mis recetas.", "cuerpo", e.TEXTO))
+            self.barras.add_widget(e.etiqueta("Aún no hay preparados. Créalos en Recetas y preparados.", "cuerpo", e.TEXTO))
             self.lbl_eje.text = ""
             return
         margenes = [r.margen for _, r in resumen]

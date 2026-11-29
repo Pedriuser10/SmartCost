@@ -16,10 +16,11 @@ from kivymd.uix.relativelayout import MDRelativeLayout
 from kivymd.uix.textfield import MDTextField, MDTextFieldHintText
 from kivymd.uix.menu import MDDropdownMenu
 from kivymd.uix.filemanager import MDFileManager
-from models import storage, fotos
+from models import storage, fotos, miniaturas
 from kivymd.uix.button import MDButton, MDButtonText, MDIconButton
 from views.utils import set_texto_boton
-from views import estilo as e
+from views import estado, estilo as e
+from kivy.clock import Clock
 from kivy.uix.textinput import TextInput
 from kivy.uix.widget import Widget
 from services.analytics_service import registrar_evento
@@ -28,7 +29,8 @@ EXTENSIONES_FOTO = (".png", ".jpg", ".jpeg", ".webp")
 
 COLUMNAS_INSUMOS = [("NOMBRE", None, "left"), ("PRECIO / FORMATO", dp(170), "right"), ("MERMA", dp(64), "right"),
                     ("COSTO CON MERMA", dp(200), "right"), ("UNIDAD", dp(190), "left")]
-COLUMNAS_PLATOS = [("PLATO", None, "left"), ("INGREDIENTES", dp(100), "right"), ("PRECIO DE VENTA", dp(130), "right"),
+LADO_MINIATURA = 160  # px: la foto de la fila mide 40 dp
+COLUMNAS_PLATOS = [("PREPARADO", None, "left"), ("INGREDIENTES", dp(100), "right"), ("PRECIO DE VENTA", dp(130), "right"),
                    ("COSTO REAL", dp(120), "right"), ("MARGEN", dp(110), "right")]
 ANCHO_TABLA_COMPLETA = dp(860)
 
@@ -55,22 +57,22 @@ class RecetasScreen(MDScreen):
 
         self.cabecera = MDBoxLayout(adaptive_height=True, spacing=dp(12))
         textos = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(4))
-        textos.add_widget(e.etiqueta("Inicio / Mis recetas", "pequeno", e.TEXTO_TENUE))
-        textos.add_widget(e.etiqueta("Mis recetas", "titulo", negrita=True))
+        textos.add_widget(e.etiqueta("Inicio / Recetas y preparados", "pequeno", e.TEXTO_TENUE))
+        textos.add_widget(e.etiqueta("Recetas y preparados", "titulo", negrita=True))
         self.cabecera.add_widget(textos)
-        acciones = MDBoxLayout(adaptive_size=True, spacing=dp(8), pos_hint={"center_y": 0.5})
+        acciones = self.acciones = MDBoxLayout(adaptive_size=True, spacing=dp(8), pos_hint={"center_y": 0.5})
         self.btn_unidades = e.boton("Confirmar unidades", lambda: setattr(self.manager, "current", "confirmar_unidades"),
                                     tipo="borde", ancho=dp(220))
         self.btn_unidades.md_bg_color, self.btn_unidades.line_color = e.AMBAR_FONDO, e.get_color_from_hex("#FDE68A")
         self.btn_unidades._txt.text_color = e.AMBAR_TEXTO
-        self.btn_agregar = e.boton("+ Agregar insumo", lambda: self.abrir_dialogo(), tipo="primario", ancho=dp(170))
+        self.btn_agregar = e.boton("+ Agregar ingrediente", lambda: self.abrir_dialogo(), tipo="primario", ancho=dp(200))
         acciones.add_widget(self.btn_unidades)
         acciones.add_widget(self.btn_agregar)
         self.cabecera.add_widget(acciones)
         self.contenido.add_widget(self.cabecera)
 
         self.barra = MDBoxLayout(adaptive_height=True, spacing=dp(10))
-        self.seg_modo = e.Segmentado(None, [("insumos", "Insumos"), ("platos", "Platos")], self.cambiar_modo,
+        self.seg_modo = e.Segmentado(None, [("insumos", "Ingredientes"), ("platos", "Preparados")], self.cambiar_modo,
                                      activo="insumos")
         self.barra.add_widget(self.seg_modo)
         self.barra.add_widget(Widget())
@@ -97,6 +99,7 @@ class RecetasScreen(MDScreen):
     def _acomodar(self, *args):
         ancho = self.width
         self.cabecera.orientation = "horizontal" if ancho >= dp(760) else "vertical"
+        self.acciones.orientation = "horizontal" if ancho >= dp(480) else "vertical"  # ambos botones caben
         self.barra.orientation = "horizontal" if ancho >= dp(900) else "vertical"
         relleno = dp(36) if ancho >= dp(760) else dp(16)
         self.contenido.padding = (relleno, dp(28) if relleno > dp(20) else dp(20))
@@ -107,7 +110,7 @@ class RecetasScreen(MDScreen):
                 self.refrescar()
 
     def on_pre_enter(self, *args):
-        self.refrescar()
+        self.refrescar(forzar=False)
 
     def cambiar_modo(self, modo):
         self.modo = modo
@@ -119,8 +122,11 @@ class RecetasScreen(MDScreen):
         self.refrescar()
 
     def _buscar(self, _w, texto):
+        """Filtra 0,25 s después de la última tecla y reutiliza las filas ya creadas."""
         self.busqueda = texto.strip().lower()
-        self.refrescar()
+        if not hasattr(self, "_filtrar_luego"):
+            self._filtrar_luego = Clock.create_trigger(lambda dt: self._aplicar_filtro(), 0.25)
+        self._filtrar_luego()
 
     def _actualizar_botones(self, insumos, platos):
         try:
@@ -129,38 +135,53 @@ class RecetasScreen(MDScreen):
             set_texto_boton(self.btn_unidades, f"Confirmar unidades ({faltan})" if faltan else "Unidades confirmadas ✓")
         except confirmaciones.ErrorConfirmacion:
             set_texto_boton(self.btn_unidades, "Confirmar unidades (revisar archivo)")
-        set_texto_boton(self.btn_agregar, "+ Agregar insumo" if self.modo == "insumos" else "+ Agregar plato")
+        set_texto_boton(self.btn_agregar, "+ Agregar ingrediente" if self.modo == "insumos" else "+ Agregar preparado")
         self.seg_formula.opacity = 1 if self.modo == "insumos" else 0
         self.seg_formula.disabled = self.modo != "insumos"
-        set_texto_boton(self.seg_modo.botones["insumos"], f"Insumos ({len(insumos)})")
-        set_texto_boton(self.seg_modo.botones["platos"], f"Platos ({len(platos)})")
+        set_texto_boton(self.seg_modo.botones["insumos"], f"Ingredientes ({len(insumos)})")
+        set_texto_boton(self.seg_modo.botones["platos"], f"Preparados ({len(platos)})")
         for clave, b in self.seg_modo.botones.items():
-            b.width = dp(110)
+            b.width = dp(136)
 
-    def refrescar(self):
+    def refrescar(self, forzar=True):
+        """Arma todas las filas (si los datos, la pestaña, la fórmula o el ancho cambiaron)
+        y luego muestra las que calzan con la búsqueda."""
+        compacta = self.width < ANCHO_TABLA_COMPLETA
+        if not hasattr(self, "_dibujada"):
+            self._dibujada = estado.Recordar()
+        if self._dibujada.igual(self.modo, self.formula, compacta) and not forzar:
+            self._aplicar_filtro()
+            return
+        if forzar:
+            self._dibujada.olvidar()
+            self._dibujada.igual(self.modo, self.formula, compacta)
         insumos, platos = storage.get_insumos(), storage.get_platos()
         self._actualizar_botones(insumos, platos)
-        self.tabla.clear_widgets()
-        compacta = self.width < ANCHO_TABLA_COMPLETA
-        q = self.busqueda
+        self._filas = []  # [(nombre en minúsculas, fila)]
         if self.modo == "insumos":
-            visibles = [i for i in insumos if not q or q in i["nombre"].lower()]
-            if not compacta:
-                self.tabla.add_widget(e.encabezado_tabla(COLUMNAS_INSUMOS))
+            self._encabezado = None if compacta else e.encabezado_tabla(COLUMNAS_INSUMOS)
             try:
                 datos = confirmaciones.cargar()
             except confirmaciones.ErrorConfirmacion:
                 datos = {"confirmaciones": {}}
-            for insumo in visibles:
-                self.tabla.add_widget(self._fila_insumo(insumo, datos, compacta))
+            for insumo in insumos:
+                self._filas.append((insumo["nombre"].lower(), self._fila_insumo(insumo, datos, compacta)))
         else:
             from services import escandallo
             resumen = {p["id"]: r for p, r in escandallo.resumen_platos()}
-            visibles = [p for p in platos if not q or q in p["nombre"].lower()]
-            if not compacta:
-                self.tabla.add_widget(e.encabezado_tabla(COLUMNAS_PLATOS))
-            for plato in visibles:
-                self.tabla.add_widget(self._fila_plato(plato, resumen[plato["id"]], compacta))
+            self._encabezado = None if compacta else e.encabezado_tabla(COLUMNAS_PLATOS)
+            for plato in platos:
+                self._filas.append((plato["nombre"].lower(), self._fila_plato(plato, resumen[plato["id"]], compacta)))
+        self._aplicar_filtro()
+
+    def _aplicar_filtro(self):
+        q = self.busqueda
+        self.tabla.clear_widgets()
+        if self._encabezado is not None:
+            self.tabla.add_widget(self._encabezado)
+        visibles = [f for nombre, f in self._filas if not q or q in nombre]
+        for fila in visibles:
+            self.tabla.add_widget(fila)
         if not visibles:
             texto = f"Sin resultados para «{self.busqueda}»." if q else "Aún no hay registros. Agrega el primero."
             self.tabla.add_widget(e.fila_tabla([e.celda(texto, alin="center", color=e.TEXTO_TENUE)], alto_min=dp(64)))
@@ -206,8 +227,10 @@ class RecetasScreen(MDScreen):
         nombre = MDBoxLayout(spacing=dp(10), size_hint_y=None, height=dp(40))
         ruta = storage.ruta_imagen(plato.get("imagen"))
         if ruta:
-            nombre.add_widget(FitImage(source=ruta, size_hint=(None, None), size=(dp(40), dp(40)), radius=[dp(6)],
-                                       pos_hint={"center_y": 0.5}))
+            hueco = MDBoxLayout(size_hint=(None, None), size=(dp(40), dp(40)), radius=[dp(6)],
+                                md_bg_color=e.BORDE_SUAVE, pos_hint={"center_y": 0.5})
+            miniaturas.pedir(ruta, LADO_MINIATURA, lambda r: hueco.add_widget(FitImage(source=r, radius=[dp(6)])))
+            nombre.add_widget(hueco)
         nombre.add_widget(e.celda(e.capitalizar(plato["nombre"]), negrita=True))
         pill = e.pildora(e.porcentaje(res.margen), e.tono_margen(res.margen))
         n = len(res.filas)
@@ -252,7 +275,7 @@ class RecetasScreen(MDScreen):
             input_filter="float"
         )
         self.merma_field = MDTextField(
-            MDTextFieldHintText(text="Merma (%)"),
+            MDTextFieldHintText(text="Merma al preparar (%)"),
             text=str(round(insumo["merma_pct"] * 100, 2)) if insumo else "0",
             input_filter="float",
         )
@@ -277,14 +300,14 @@ class RecetasScreen(MDScreen):
             botones.insert(0, MDButton(
                 MDButtonText(text="ELIMINAR", size_hint_y=None, height=dp(48)), style="text", size_hint_y=None, height=dp(48),
                 on_release=lambda x: self._confirmar(
-                    f"¿Eliminar el insumo '{insumo['nombre']}'? También se quitará de las recetas que lo usan.",
+                    f"¿Eliminar el ingrediente '{insumo['nombre']}'? También se quitará de las recetas que lo usan.",
                     lambda: self._eliminar_insumo(insumo["id"]),
                 )
             ))
 
         self.dialog = MDDialog(
             MDDialogHeadlineText(
-                text="Editar insumo" if insumo else "Nuevo insumo",
+                text="Editar ingrediente" if insumo else "Nuevo ingrediente",
             ),
             MDDialogContentContainer(
                 content,
@@ -350,7 +373,7 @@ class RecetasScreen(MDScreen):
         self._plato_editando = plato
         self._imagen_seleccionada = plato["imagen"] if plato else None
 
-        self.nombre_field = MDTextField(MDTextFieldHintText(text="Nombre del plato"), text=plato["nombre"] if plato else "")
+        self.nombre_field = MDTextField(MDTextFieldHintText(text="Nombre del preparado"), text=plato["nombre"] if plato else "")
         self.precio_field = MDTextField(
             MDTextFieldHintText(text="Precio de venta"), text=str(plato["precio_venta"]) if plato else "", input_filter="float"
         )
@@ -388,7 +411,7 @@ class RecetasScreen(MDScreen):
             acciones.add_widget(MDButton(
                 MDButtonText(text="ELIMINAR", size_hint_y=None, height=dp(48)), style="text", size_hint_y=None, height=dp(48),
                 on_release=lambda x: self._confirmar(
-                    f"¿Eliminar el plato '{plato['nombre']}' y su receta?",
+                    f"¿Eliminar el preparado '{plato['nombre']}' y su receta?",
                     lambda: self._eliminar_plato(plato["id"]),
                 ),
             ))
@@ -396,7 +419,7 @@ class RecetasScreen(MDScreen):
             content.height += dp(58)
 
         self.dialog = MDDialog(
-            MDDialogHeadlineText(text="Editar plato" if plato else "Nuevo plato"),
+            MDDialogHeadlineText(text="Editar preparado" if plato else "Nuevo preparado"),
             MDDialogContentContainer(content),
             MDDialogButtonContainer(*botones)
         )
@@ -405,7 +428,7 @@ class RecetasScreen(MDScreen):
     def _guardar_plato(self):
         nombre = self.nombre_field.text.strip()
         if not nombre:
-            self._avisar("Escribe el nombre del plato.")
+            self._avisar("Escribe el nombre del preparado.")
             return
         try:
             precio_venta = float(self.precio_field.text or 0)
@@ -436,7 +459,9 @@ class RecetasScreen(MDScreen):
         tarjeta = MDCard(size_hint_y=None, height=dp(150), radius=[dp(8)], theme_bg_color="Custom",
                          md_bg_color=(0.92, 0.92, 0.95, 1), on_release=lambda *_: self._abrir_selector_imagen())
         capa = MDRelativeLayout()
-        self.preview_imagen = FitImage(source=ruta or "", radius=[dp(8)], opacity=1 if ruta else 0)
+        self.preview_imagen = FitImage(source="", radius=[dp(8)], opacity=1 if ruta else 0)
+        if ruta:
+            miniaturas.pedir(ruta, 720, lambda r: setattr(self.preview_imagen, "source", r))
         self.preview_vacio = MDRelativeLayout(opacity=0 if ruta else 1)
         self.preview_vacio.add_widget(MDIcon(icon="image-plus", theme_font_size="Custom", font_size="40sp",
                                              pos_hint={"center_x": 0.5, "center_y": 0.62},
@@ -450,7 +475,7 @@ class RecetasScreen(MDScreen):
         return tarjeta
 
     def _mostrar_foto(self, ruta):
-        self.preview_imagen.source = ruta
+        miniaturas.pedir(ruta, 720, lambda r: setattr(self.preview_imagen, "source", r))
         self.preview_imagen.opacity = 1
         self.preview_vacio.opacity = 0
         self.elegir_foto_txt.text = "Cambiar foto"
@@ -526,7 +551,7 @@ class RecetasScreen(MDScreen):
         self.cantidad_field = MDTextField(MDTextFieldHintText(text="Cantidad a usar"), input_filter="float")
         
         self.selector_insumo_btn = MDButton(
-            MDButtonText(text="Elegir insumo"),
+            MDButtonText(text="Elegir ingrediente"),
             on_release=self._abrir_selector_insumo,
             pos_hint={"center_x": 0.5}
         )
@@ -538,7 +563,7 @@ class RecetasScreen(MDScreen):
         )
 
         content = MDBoxLayout(orientation="vertical", spacing=dp(10), size_hint_y=None, height=dp(420))
-        content.add_widget(MDLabel(text="Insumos actuales:", bold=True, size_hint_y=None, height=dp(24)))
+        content.add_widget(MDLabel(text="Ingredientes actuales:", bold=True, size_hint_y=None, height=dp(24)))
         content.add_widget(scroll_insumos)
         content.add_widget(self.selector_insumo_btn)
         content.add_widget(self.cantidad_field)
@@ -559,7 +584,7 @@ class RecetasScreen(MDScreen):
         )
 
         self.insumos_dialog = MDDialog(
-            MDDialogHeadlineText(text=f"Insumos de: {plato['nombre']}"),
+            MDDialogHeadlineText(text=f"Ingredientes de: {plato['nombre']}"),
             MDDialogContentContainer(content),
             MDDialogButtonContainer(boton_cerrar)
         )
@@ -583,7 +608,7 @@ class RecetasScreen(MDScreen):
         insumos = storage.get_insumos()
         if not insumos:
             self.estado_label.text_color = (0.9, 0.3, 0.3, 1)
-            self.estado_label.text = "Primero crea insumos en la pestaña INSUMOS."
+            self.estado_label.text = "Primero crea ingredientes en la pestaña Ingredientes."
             return
         items = [
             {"text": insumo["nombre"], "on_release": lambda i=insumo: self._seleccionar_insumo(i)}
@@ -603,7 +628,7 @@ class RecetasScreen(MDScreen):
     def _agregar_insumo_a_receta(self):
         if not self._insumo_seleccionado:
             self.estado_label.text_color = (0.9, 0.3, 0.3, 1)
-            self.estado_label.text = "Toca 'Elegir insumo' y selecciona uno."
+            self.estado_label.text = "Toca 'Elegir ingrediente' y selecciona uno."
             return
         try:
             cantidad = float(self.cantidad_field.text or 0)
@@ -620,7 +645,7 @@ class RecetasScreen(MDScreen):
         self.estado_label.text = f"{self._insumo_seleccionado['nombre']} agregado."
         self.estado_label.text_color = (0.2, 0.8, 0.4, 1)
         self.cantidad_field.text = ""
-        set_texto_boton(self.selector_insumo_btn, "Elegir insumo")
+        set_texto_boton(self.selector_insumo_btn, "Elegir ingrediente")
         self._insumo_seleccionado = None
         self._refrescar_lista_insumos_receta()
 

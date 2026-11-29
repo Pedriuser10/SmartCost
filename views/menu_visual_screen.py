@@ -1,4 +1,4 @@
-"""Menú: los platos como una carta, con foto, precio y margen (prototipo aprobado el 2026-11-27)."""
+"""Vitrina: lo que se vende, con foto, precio y margen (antes «Menú»)."""
 from kivy.metrics import dp
 from kivymd.uix.boxlayout import MDBoxLayout
 from kivymd.uix.card import MDCard
@@ -8,9 +8,12 @@ from kivymd.uix.label import MDIcon
 from kivymd.uix.screen import MDScreen
 from kivymd.uix.scrollview import MDScrollView
 
-from models import storage
+from models import miniaturas, storage
 from services import escandallo
-from views import estilo as e
+from views import estado, estilo as e
+
+
+LADO_FOTO = 720  # px: nítida en la tarjeta más ancha sin decodificar la foto completa
 
 
 class DishCard(MDCard):
@@ -22,7 +25,8 @@ class DishCard(MDCard):
         self.foto = MDBoxLayout(size_hint_y=None, height=dp(160), md_bg_color=e.BORDE_SUAVE, radius=[dp(12), dp(12), 0, 0])
         ruta = storage.ruta_imagen(plato.get("imagen"))
         if ruta:
-            self.foto.add_widget(FitImage(source=ruta, radius=[dp(12), dp(12), 0, 0]))
+            miniaturas.pedir(ruta, LADO_FOTO,
+                             lambda r: self.foto.add_widget(FitImage(source=r, radius=[dp(12), dp(12), 0, 0])))
         else:
             self.foto.add_widget(MDIcon(icon="silverware-fork-knife", halign="center", theme_font_size="Custom",
                                         font_size="48sp", theme_text_color="Custom", text_color=e.GRIS,
@@ -62,9 +66,9 @@ class MenuVisualScreen(MDScreen):
 
         cabecera = MDBoxLayout(adaptive_height=True)
         textos = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(4))
-        textos.add_widget(e.etiqueta("Inicio / Menú", "pequeno", e.TEXTO_TENUE))
-        textos.add_widget(e.etiqueta("Menú", "titulo", negrita=True))
-        textos.add_widget(e.etiqueta("Tus platos como una carta. Toca uno para ver su escandallo.", "cuerpo", e.TEXTO))
+        textos.add_widget(e.etiqueta("Inicio / Vitrina", "pequeno", e.TEXTO_TENUE))
+        textos.add_widget(e.etiqueta("Vitrina", "titulo", negrita=True))
+        textos.add_widget(e.etiqueta("Tus preparados con foto y precio. Toca uno para ver su escandallo.", "cuerpo", e.TEXTO))
         cabecera.add_widget(textos)
         self.lbl_total = e.etiqueta("", "cuerpo", e.TEXTO, halign="right", pos_hint={"center_y": 0.3})
         self.lbl_total.size_hint_x, self.lbl_total.width = None, dp(100)
@@ -74,6 +78,7 @@ class MenuVisualScreen(MDScreen):
         self.grid = MDGridLayout(cols=3, spacing=dp(18), adaptive_height=True)
         self.contenido.add_widget(self.grid)
         self.bind(width=self.ajustar_columnas)
+        self._dibujada = estado.Recordar()
 
     def ajustar_columnas(self, *args):
         ancho = self.width
@@ -82,15 +87,17 @@ class MenuVisualScreen(MDScreen):
         self.contenido.padding = (relleno, dp(28) if relleno > dp(20) else dp(20))
 
     def on_pre_enter(self, *args):
-        self.refrescar()
+        self.refrescar(forzar=False)
 
-    def refrescar(self):
+    def refrescar(self, forzar=True):
+        if self._dibujada.igual() and not forzar:
+            return
         self.grid.clear_widgets()
         resumen = {p["id"]: r for p, r in escandallo.resumen_platos()}
         platos = storage.get_platos()
-        self.lbl_total.text = f"{len(platos)} {'plato' if len(platos) == 1 else 'platos'}"
+        self.lbl_total.text = f"{len(platos)} {'preparado' if len(platos) == 1 else 'preparados'}"
         if not platos:
-            self.grid.add_widget(e.etiqueta("Aún no tienes platos. Créalos desde Mis recetas.", "cuerpo", e.TEXTO))
+            self.grid.add_widget(e.etiqueta("Aún no tienes preparados. Créalos en Recetas y preparados.", "cuerpo", e.TEXTO))
             return
         for plato in platos:
             self.grid.add_widget(DishCard(plato, resumen[plato["id"]], self._ver_detalle))

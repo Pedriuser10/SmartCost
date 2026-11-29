@@ -1,0 +1,259 @@
+"""Prueba de regresión de la interfaz: abre la app real y recorre sus pantallas.
+
+Usa una carpeta de datos TEMPORAL (copia de data/ del repositorio) y un usuario ficticio:
+nunca lee ni modifica los datos del usuario. Termina con código 1 si algo falla.
+
+Uso, desde la raíz del repositorio (necesita pantalla):
+    python3 herramientas/prueba_app.py
+    python3 herramientas/prueba_app.py --ancho 432 --alto 900 --capturas /ruta/carpeta
+
+Los valores esperados corresponden a los datos de ejemplo de data/app.json.
+"""
+import argparse
+import os
+import shutil
+import sys
+import tempfile
+import traceback
+
+RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+parser.add_argument("--ancho", type=int, default=1280)
+parser.add_argument("--alto", type=int, default=860)
+parser.add_argument("--capturas", default=None, help="carpeta donde guardar capturas de cada pantalla")
+ARGS = parser.parse_args()
+
+sys.path.insert(0, RAIZ)
+os.chdir(RAIZ)
+os.environ["KIVY_NO_ARGS"] = "1"  # los argumentos son de este script, no de Kivy
+from kivy.config import Config  # noqa: E402
+
+Config.set("graphics", "width", str(ARGS.ancho))
+Config.set("graphics", "height", str(ARGS.alto))
+Config.set("graphics", "resizable", "0")
+Config.set("kivy", "log_level", "warning")
+
+import main  # noqa: E402
+from kivy.clock import Clock  # noqa: E402
+from kivy.core.window import Window  # noqa: E402
+
+CLAVE = "Prueba#2026x"
+DATOS = tempfile.mkdtemp(prefix="smartcost_prueba_")
+resultados = []
+
+
+def verificar(descripcion, condicion, detalle=""):
+    resultados.append((bool(condicion), descripcion, detalle))
+
+
+class PruebaApp(main.SmartCostApp):
+    @property
+    def user_data_dir(self):
+        return DATOS
+
+    def on_start(self):
+        self.pasos = [getattr(self, n) for n in sorted(dir(self)) if n.startswith("paso_")]
+        Clock.schedule_once(lambda dt: self._correr(0), 1.5)
+
+    def _correr(self, i):
+        try:
+            self.pasos[i]()
+        except Exception:
+            verificar(f"{self.pasos[i].__name__} sin excepciones", False, traceback.format_exc())
+            return self._terminar()
+        if i + 1 < len(self.pasos):
+            Clock.schedule_once(lambda dt: self._correr(i + 1), 1.0)
+        else:
+            Clock.schedule_once(lambda dt: self._terminar(), 0.8)
+
+    def _foto(self, nombre):
+        if ARGS.capturas:
+            os.makedirs(ARGS.capturas, exist_ok=True)
+            ruta = os.path.join(ARGS.capturas, f"{nombre}_{ARGS.ancho}.png")
+            Clock.schedule_once(lambda dt: Window.screenshot(name=ruta), 0.5)
+
+    def _pantalla(self, nombre):
+        return self.root.get_screen(nombre)
+
+    def _plato(self, fragmento):
+        from models import storage
+        return next(p for p in storage.get_platos() if fragmento in p["nombre"].lower())
+
+    def paso_01_login(self):
+        login = self._pantalla("login")
+        verificar("arranca en el inicio de sesión", self.root.current == "login")
+        login._ir_a(True)
+        login.usuario_field.text, login.password_field.text, login.confirmar_field.text = "chef_prueba", CLAVE, CLAVE
+        login._enviar()
+        verificar("registro de cuenta", "creada" in login.mensaje.text.lower(), login.mensaje.text)
+        login.password_field.text = "Otra#Clave1"
+        login._enviar()
+        verificar("contraseña errónea rechazada", self.root.current == "login" and "intento" in login.mensaje.text)
+        login.password_field.text = CLAVE
+        login._enviar()
+
+    def paso_02_inicio(self):
+        inicio = self._pantalla("inicio")
+        verificar("entra al inicio", self.root.current == "inicio")
+        verificar("saludo con el usuario", "chef_prueba" in inicio.lbl_saludo.text)
+        verificar("aviso de unidades", "0 de 14" in inicio.lbl_aviso.text, inicio.lbl_aviso.text)
+        self._foto("01_inicio")
+
+    def paso_02b_navegacion(self):
+        barra = self.root.barra
+        nombres = {k: i.texto.text for k, i in barra.items.items()}
+        verificar("nombres nuevos en la barra", nombres.get("mis_recetas") == "Recetas y preparados"
+                  and nombres.get("menu_visual") == "Vitrina" and nombres.get("ingenieria_de_menu") == "Rentabilidad",
+                  str(nombres))
+        verificar("módulos futuros marcados «Pronto»",
+                  all(barra.items[k].proximamente for k in ("inventario", "compras", "mermas")))
+        barra.items["compras"].dispatch("on_release")
+        verificar("«Compras» todavía no navega", self.root.current == "inicio", self.root.current)
+        self.root.ir_a("confirmar_unidades")
+        verificar("Unidades se abre desde la barra", self.root.current == "confirmar_unidades")
+        verificar("Unidades queda marcada como activa", barra.items["confirmar_unidades"].texto.bold)
+        self.root.ir_a("inicio")
+
+    def paso_03_calcular(self):
+        self.root.ir_a("calcular_costos")
+        calc = self._pantalla("calcular_costos")
+        calc._elegir_plato(self._plato("hamburguesa"))
+        verificar("costo de la hamburguesa (fórmula histórica)", calc.lbl_costo.text == "$2.656", calc.lbl_costo.text)
+        verificar("margen de la hamburguesa", "41,0 %" in calc.pildora_margen._texto.text)
+        calc.seg_porciones.elegir("5")
+        verificar("5 porciones", calc.lbl_costo.text == "$13.279", calc.lbl_costo.text)
+        calc._restablecer()
+        self._foto("02_calcular")
+
+    def paso_04_ceviche_avisos(self):
+        calc = self._pantalla("calcular_costos")
+        calc._elegir_plato(self._plato("ceviche"))
+        avisos = sum(1 for f in calc._filas.values() if f.slot_aviso.children)
+        verificar("avisos de paquetes sin confirmar en el ceviche", avisos == 3, str(avisos))
+        verificar("alerta de pérdida", bool(calc.slot_perdida.children))
+
+    def paso_05_unidades(self):
+        self.root.ir_a("confirmar_unidades")
+        from models import storage
+        lista = self._pantalla("confirmar_unidades")
+        verificar("lista de unidades", "0 de 14" in lista.lbl_listos.text, lista.lbl_listos.text)
+        lista._abrir(next(i for i in storage.get_insumos() if i["unidad"] == "2kg"))
+
+    def paso_06_confirmar(self):
+        self._pantalla("confirmar_insumo")._confirmar()
+        verificar("confirmar una unidad", "1 de 14" in self._pantalla("confirmar_unidades").lbl_listos.text)
+        verificar("insignia de Unidades baja a 13",
+                  self.root.barra.items["confirmar_unidades"].insignia._texto.text == "13")
+
+    def paso_07_costo_con_confirmacion(self):
+        self.root.ir_a("calcular_costos")
+        calc = self._pantalla("calcular_costos")
+        calc._elegir_plato(self._plato("ceviche"))
+        verificar("el ají confirmado (2 kg) baja el costo del ceviche", calc.lbl_costo.text == "$136.270",
+                  calc.lbl_costo.text)
+
+    def paso_08_recetas(self):
+        self.root.ir_a("mis_recetas")
+        recetas = self._pantalla("mis_recetas")
+        verificar("tabla de insumos", len(recetas.tabla.children) >= 14, str(len(recetas.tabla.children)))
+        self._foto("03_recetas")
+
+    def paso_08b_dialogo_insumo(self):
+        from models import storage
+        recetas = self._pantalla("mis_recetas")
+        recetas.abrir_dialogo(storage.get_insumos()[0])
+        verificar("diálogo de edición de insumo", recetas.dialog is not None and recetas.dialog.parent is not None)
+
+    def paso_08c_buscar(self):
+        recetas = self._pantalla("mis_recetas")
+        if recetas.dialog:
+            recetas.dialog.dismiss()
+        self._fila_antes = recetas._filas[0][1]
+        recetas._buscar(None, "carn")  # filtra 0,25 s después de la última tecla
+
+    def paso_08d_resultado_busqueda(self):
+        recetas = self._pantalla("mis_recetas")
+        visibles = [w for w in recetas.tabla.children if w in [f for _, f in recetas._filas]]
+        verificar("el buscador filtra (carne y carne molida)", len(visibles) == 2, str(len(visibles)))
+        recetas._buscar(None, "")
+        recetas._aplicar_filtro()
+        recetas.on_pre_enter()
+        verificar("volver sin cambios no rearma la tabla", recetas._filas[0][1] is self._fila_antes)
+
+    def paso_09_menu(self):
+        self._pantalla("mis_recetas").dialog.dismiss()
+        self.root.ir_a("menu_visual")
+        menu = self._pantalla("menu_visual")
+        verificar("tarjetas del menú", len(menu.grid.children) == 3, str(len(menu.grid.children)))
+        self._foto("04_menu")
+
+    def paso_09b_miniaturas(self):
+        from kivymd.uix.fitimage import FitImage
+        from models import miniaturas
+        menu = self._pantalla("menu_visual")
+        fuentes = [w.source for w in menu.walk() if isinstance(w, FitImage)]
+        verificar("la Vitrina muestra miniaturas, no las fotos originales",
+                  len(fuentes) == 3 and all(f.startswith(miniaturas.carpeta()) for f in fuentes), str(len(fuentes)))
+
+    def paso_10_ingenieria(self):
+        self.root.ir_a("ingenieria_de_menu")
+        ing = self._pantalla("ingenieria_de_menu")
+        verificar("barras de rentabilidad", len(ing.barras.children) == 3)
+        self._foto("05_ingenieria")
+
+    def paso_10b_productos_vacio(self):
+        self.root.barra.items["productos"].dispatch("on_release")
+        prod = self._pantalla("productos")
+        verificar("Productos se abre desde la barra", self.root.current == "productos")
+        verificar("sin productos muestra la invitación", "Aún no hay productos" in prod.tabla.children[0].children[0].text)
+        prod.abrir_dialogo()
+        c = prod.campos
+        c["nombre"].text, c["categoria"].text, c["unidad_venta"].text = "Coca-Cola 350 ml", "Bebidas", "lata"
+        c["costo"].text, c["precio_venta"].text, c["stock"].text, c["stock_minimo"].text = "650", "$1.200", "4", "6"
+        verificar("vista previa del margen", "45,8 %" in prod.lbl_previa.text and "$550" in prod.lbl_previa.text,
+                  prod.lbl_previa.text)
+        prod._guardar()
+        self._foto("06_productos")
+
+    def paso_10c_productos_guardado(self):
+        from models import productos
+        prod = self._pantalla("productos")
+        guardados = productos.listar()
+        verificar("el producto queda en productos.json", len(guardados) == 1 and guardados[0]["precio_venta"] == 1200)
+        verificar("la tabla muestra el producto", len(prod._filas) == 1)
+        verificar("indicadores: margen y stock bajo", prod.kpi["margen"].text == "45,8 %" and prod.kpi["alertas"].text == "1",
+                  f'{prod.kpi["margen"].text} / {prod.kpi["alertas"].text}')
+        prod.abrir_dialogo(guardados[0])
+        prod.campos["nombre"].text = ""
+        prod._guardar()
+        verificar("no guarda sin nombre", "nombre" in prod.lbl_error.text and productos.listar()[0]["nombre"] == "Coca-Cola 350 ml")
+        prod.dialog.dismiss()
+        prod._buscar(None, "bebidas")
+
+    def paso_10d_productos_buscar(self):
+        prod = self._pantalla("productos")
+        filas = [f for _, f in prod._filas]
+        verificar("buscar por categoría", sum(1 for w in prod.tabla.children if w in filas) == 1)
+        prod.campo_buscar.text = ""
+
+    def paso_11_cerrar_sesion(self):
+        self.root.ir_a("inicio")
+        self._pantalla("inicio")._cerrar_sesion()
+        verificar("cerrar sesión vuelve al inicio de sesión", self.root.current == "login")
+        verificar("sin barra lateral en el inicio de sesión", self.root.barra.parent is not self.root.fila)
+
+    def _terminar(self):
+        self.stop()
+
+
+if __name__ == "__main__":
+    try:
+        PruebaApp().run()
+    finally:
+        shutil.rmtree(DATOS, ignore_errors=True)
+    fallos = [r for r in resultados if not r[0]]
+    for ok, descripcion, detalle in resultados:
+        print(f"{'OK   ' if ok else 'FALLA'} {descripcion}" + (f"  [{detalle.strip()}]" if detalle and not ok else ""))
+    print(f"\n{len(resultados) - len(fallos)} de {len(resultados)} verificaciones correctas ({ARGS.ancho}×{ARGS.alto}).")
+    sys.exit(1 if fallos or not resultados else 0)

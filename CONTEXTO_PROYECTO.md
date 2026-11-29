@@ -974,3 +974,46 @@ cotización queda desfasada o la valoración del inventario se distorsiona.
 - Flujo para corregir o anular una compra o un consumo.
 - Si se conserva el historial de precios de mercado (relacionado con 8.10).
 - Tolerancia al comparar los costos `float` actuales con los `Decimal`.
+
+### 8.15 Ampliación a pequeños negocios (aprobado, 2026-11-29)
+
+SmartCost deja de ser exclusivo para restaurantes: apunta a cafeterías, minimarkets,
+almacenes y locales que combinan **productos de reventa** (bebidas, envasados) con
+**preparados** (sándwiches, empanadas, café). Lo gastronómico se conserva.
+
+**Decisiones del autor**
+
+- Nombres visibles: *Productos* (reventa, nuevo), *Recetas y preparados* (antes «Mis
+  recetas», con las pestañas *Ingredientes* y *Preparados*), *Vitrina* (antes «Menú»),
+  *Rentabilidad* (antes «Ingeniería de menú») y *Mermas y pérdidas* (módulo futuro de
+  pérdidas por vencimiento o rotura; distinto de la **merma al preparar** de D5).
+- Los nombres internos de las pantallas (`mis_recetas`, `menu_visual`,
+  `ingenieria_de_menu`…) no cambian: solo cambia lo que ve el usuario.
+- Los productos de reventa se guardarán en un archivo aparte, `datos/productos.json`, sin
+  tocar `app.json`.
+- Su stock será un **conteo manual** (cantidad disponible y mínimo) hasta que exista el
+  inventario.
+- Productos **sin IVA**, igual que los preparados, hasta que exista el módulo de ventas.
+- No se modifican sin autorización: la fórmula de merma (D5), `services/escandallo.py`, el
+  cálculo de rentabilidad, la confirmación de unidades, la autenticación ni lo ya probado.
+  Tampoco se migra a SQLite ni se toca Supabase en esta etapa.
+
+**Etapas** (una rama y un PR cada una; cada una pasa `python3 -m unittest discover -s
+tests` y `python3 herramientas/prueba_app.py` a 1280 y 432 px):
+
+0. Herramienta de regresión de la interfaz en el repositorio. Hecha.
+1. Identidad y navegación: textos, barra lateral por grupos y módulos futuros marcados
+   «Pronto». Hecha.
+   1.5. Rendimiento (2026-11-29): miniaturas de las fotos en `datos/miniaturas/` (las
+   originales no se tocan), las pantallas solo se rearman si cambian los datos
+   (`views/estado.py`), buscador con espera de 0,25 s que reutiliza las filas, filas y
+   celdas de tabla livianas (`estilo.FilaLigera`/`TextoLigero`) y transición de 0,18 s.
+2. Modelo de Productos (`productos.json`) con pruebas, sin pantalla. Hecha: `models/productos.py`
+   (nombre único, categoría, unidad de venta, costo, precio, stock y mínimo opcionales;
+   lee montos a la chilena, «$1.290» = 1290; un archivo dañado nunca se sobrescribe).
+3. Pantalla de Productos. Hecha: `views/productos_screen.py` (indicadores, filtros «Stock bajo» y
+   «Con pérdida», buscador por nombre o categoría, diálogo con vista previa del margen).
+4. Rentabilidad unificada (productos y preparados).
+5. Inicio con indicadores combinados, alertas y accesos rápidos.
+6. Vitrina con productos.
+7. Mermas y pérdidas (registro con su costo, sin descontar stock).
