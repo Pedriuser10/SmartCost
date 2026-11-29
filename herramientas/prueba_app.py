@@ -107,9 +107,9 @@ class PruebaApp(main.SmartCostApp):
                   and nombres.get("menu_visual") == "Vitrina" and nombres.get("ingenieria_de_menu") == "Rentabilidad",
                   str(nombres))
         verificar("módulos futuros marcados «Pronto»",
-                  all(barra.items[k].proximamente for k in ("productos", "inventario", "compras", "mermas")))
-        barra.items["productos"].dispatch("on_release")
-        verificar("«Productos» todavía no navega", self.root.current == "inicio", self.root.current)
+                  all(barra.items[k].proximamente for k in ("inventario", "compras", "mermas")))
+        barra.items["compras"].dispatch("on_release")
+        verificar("«Compras» todavía no navega", self.root.current == "inicio", self.root.current)
         self.root.ir_a("confirmar_unidades")
         verificar("Unidades se abre desde la barra", self.root.current == "confirmar_unidades")
         verificar("Unidades queda marcada como activa", barra.items["confirmar_unidades"].texto.bold)
@@ -201,6 +201,41 @@ class PruebaApp(main.SmartCostApp):
         ing = self._pantalla("ingenieria_de_menu")
         verificar("barras de rentabilidad", len(ing.barras.children) == 3)
         self._foto("05_ingenieria")
+
+    def paso_10b_productos_vacio(self):
+        self.root.barra.items["productos"].dispatch("on_release")
+        prod = self._pantalla("productos")
+        verificar("Productos se abre desde la barra", self.root.current == "productos")
+        verificar("sin productos muestra la invitación", "Aún no hay productos" in prod.tabla.children[0].children[0].text)
+        prod.abrir_dialogo()
+        c = prod.campos
+        c["nombre"].text, c["categoria"].text, c["unidad_venta"].text = "Coca-Cola 350 ml", "Bebidas", "lata"
+        c["costo"].text, c["precio_venta"].text, c["stock"].text, c["stock_minimo"].text = "650", "$1.200", "4", "6"
+        verificar("vista previa del margen", "45,8 %" in prod.lbl_previa.text and "$550" in prod.lbl_previa.text,
+                  prod.lbl_previa.text)
+        prod._guardar()
+        self._foto("06_productos")
+
+    def paso_10c_productos_guardado(self):
+        from models import productos
+        prod = self._pantalla("productos")
+        guardados = productos.listar()
+        verificar("el producto queda en productos.json", len(guardados) == 1 and guardados[0]["precio_venta"] == 1200)
+        verificar("la tabla muestra el producto", len(prod._filas) == 1)
+        verificar("indicadores: margen y stock bajo", prod.kpi["margen"].text == "45,8 %" and prod.kpi["alertas"].text == "1",
+                  f'{prod.kpi["margen"].text} / {prod.kpi["alertas"].text}')
+        prod.abrir_dialogo(guardados[0])
+        prod.campos["nombre"].text = ""
+        prod._guardar()
+        verificar("no guarda sin nombre", "nombre" in prod.lbl_error.text and productos.listar()[0]["nombre"] == "Coca-Cola 350 ml")
+        prod.dialog.dismiss()
+        prod._buscar(None, "bebidas")
+
+    def paso_10d_productos_buscar(self):
+        prod = self._pantalla("productos")
+        filas = [f for _, f in prod._filas]
+        verificar("buscar por categoría", sum(1 for w in prod.tabla.children if w in filas) == 1)
+        prod.campo_buscar.text = ""
 
     def paso_11_cerrar_sesion(self):
         self.root.ir_a("inicio")

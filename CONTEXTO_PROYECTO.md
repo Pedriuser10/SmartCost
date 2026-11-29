@@ -1011,7 +1011,8 @@ tests` y `python3 herramientas/prueba_app.py` a 1280 y 432 px):
 2. Modelo de Productos (`productos.json`) con pruebas, sin pantalla. Hecha: `models/productos.py`
    (nombre único, categoría, unidad de venta, costo, precio, stock y mínimo opcionales;
    lee montos a la chilena, «$1.290» = 1290; un archivo dañado nunca se sobrescribe).
-3. Pantalla de Productos.
+3. Pantalla de Productos. Hecha: `views/productos_screen.py` (indicadores, filtros «Stock bajo» y
+   «Con pérdida», buscador por nombre o categoría, diálogo con vista previa del margen).
 4. Rentabilidad unificada (productos y preparados).
 5. Inicio con indicadores combinados, alertas y accesos rápidos.
 6. Vitrina con productos.

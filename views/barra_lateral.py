@@ -22,7 +22,7 @@ PROXIMAMENTE = "proximamente"  # módulo futuro: se muestra atenuado y no navega
 GRUPOS = [
     (None, [("inicio", "Inicio", "view-grid-outline")]),
     ("CATÁLOGO", [
-        ("productos", "Productos", "package-variant-closed", PROXIMAMENTE),
+        ("productos", "Productos", "package-variant-closed"),
         ("mis_recetas", "Recetas y preparados", "book-open-variant"),
         ("menu_visual", "Vitrina", "storefront-outline"),
     ]),
