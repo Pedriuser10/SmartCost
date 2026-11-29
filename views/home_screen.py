@@ -15,11 +15,11 @@ from views import estilo as e
 from widgets.module_card import ModuleCard
 
 MODULES = [
-    ("Calcular costos", "Costo real y margen de cada plato", "calculator-variant-outline", "#0F766E", "#F0FDFA", "calcular_costos"),
-    ("Menú", "Tus platos con foto, como una carta", "silverware-fork-knife", "#B45309", "#FFFBEB", "menu_visual"),
-    ("Ingeniería de menú", "Rentabilidad de cada plato", "chart-bar", "#1D4ED8", "#EFF6FF", "ingenieria_de_menu"),
-    ("Mis recetas", "Platos, insumos e ingredientes", "book-open-variant", "#C2410C", "#FFF7ED", "mis_recetas"),
-    ("Plantillas", "Platos base para empezar rápido", "file-document-outline", "#6D28D9", "#F5F3FF", "mis_plantillas"),
+    ("Calcular costos", "Costo real y margen de cada preparado", "calculator-variant-outline", "#0F766E", "#F0FDFA", "calcular_costos"),
+    ("Vitrina", "Lo que vendes, con foto y precio", "silverware-fork-knife", "#B45309", "#FFFBEB", "menu_visual"),
+    ("Rentabilidad", "Márgenes y sugerencias", "chart-bar", "#1D4ED8", "#EFF6FF", "ingenieria_de_menu"),
+    ("Recetas y preparados", "Preparados e ingredientes", "book-open-variant", "#C2410C", "#FFF7ED", "mis_recetas"),
+    ("Plantillas", "Preparados base para empezar rápido", "file-document-outline", "#6D28D9", "#F5F3FF", "mis_plantillas"),
     ("Acerca de", "La app y soporte", "information-outline", "#52525B", "#F4F4F5", "acerca_de"),
 ]
 
@@ -78,7 +78,7 @@ class HomeScreen(MDScreen):
         textos = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(7), pos_hint={"center_y": 0.5})
         fila = MDBoxLayout(adaptive_height=True, spacing=dp(4))
         self.fila_aviso = fila
-        fila.add_widget(e.etiqueta("Confirma las unidades de tus insumos", "cuerpo", negrita=True))
+        fila.add_widget(e.etiqueta("Confirma las unidades de tus ingredientes", "cuerpo", negrita=True))
         self.lbl_aviso = e.etiqueta("", "pequeno", e.TEXTO, halign="right")
         fila.add_widget(self.lbl_aviso)
         textos.add_widget(fila)
@@ -143,18 +143,18 @@ class HomeScreen(MDScreen):
     def _actualizar_resumen(self, insumos):
         resumen = escandallo.resumen_platos()
         (t1, v1, d1), (t2, v2, d2), (t3, v3, d3) = self.kpi
-        t1.text, t2.text, t3.text = "Margen promedio del menú", "Plato más rentable", "Insumos registrados"
+        t1.text, t2.text, t3.text = "Margen promedio de preparados", "Preparado más rentable", "Ingredientes registrados"
         if resumen:
             promedio = sum(r.margen for _, r in resumen) / len(resumen)
             v1.text, v1.text_color = e.porcentaje(promedio), e.TONO[e.tono_margen(promedio)][1]
             perdidas = sum(1 for _, r in resumen if r.margen < 0)
-            d1.text = (f"{perdidas} de {len(resumen)} platos con pérdida." if perdidas else
-                       f"{len(resumen)} platos en el menú.")
+            d1.text = (f"{perdidas} de {len(resumen)} preparados con pérdida." if perdidas else
+                       f"{len(resumen)} preparados registrados.")
             plato, r = resumen[0]
             v2.text = e.capitalizar(plato["nombre"])
             d2.text = f"[color=#15803D][b]{e.porcentaje(r.margen)}[/b][/color] de margen · {e.pesos(r.utilidad)} por venta"
         else:
-            v1.text, d1.text, v2.text, d2.text = "—", "Aún no hay platos.", "—", ""
+            v1.text, d1.text, v2.text, d2.text = "—", "Aún no hay preparados.", "—", ""
         v3.text = str(len(insumos))
         try:
             sin = confirmaciones.resumen(insumos)[confirmaciones.PENDIENTE]

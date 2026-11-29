@@ -93,7 +93,7 @@ class SmartCostApp(MDApp):
         sm.add_widget(ModuleScreen(
             name="acerca_de", 
             title="Acerca de", 
-            description="App para calcular costos reales y controlar la rentabilidad del menú en pequeños negocios gastronómicos. Python + Kivy/KivyMD + JSON."
+            description="Gestión de costos y rentabilidad para pequeños negocios: cafeterías, minimarkets, almacenes y locales de comida. Python + Kivy/KivyMD + JSON."
         ))
         
         registrar_evento("app_abierta", {"pantalla_inicial": "login"})

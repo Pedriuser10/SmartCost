@@ -144,7 +144,7 @@ class CostCalculatorScreen(MDScreen):
         textos = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(4))
         textos.add_widget(e.etiqueta("Inicio / Calcular costos", "pequeno", e.TEXTO_TENUE))
         textos.add_widget(e.etiqueta("Calcular costos", "titulo", negrita=True))
-        textos.add_widget(e.etiqueta("Elige un plato y revisa su costo real calculado a partir de la receta.",
+        textos.add_widget(e.etiqueta("Elige un preparado y revisa su costo real calculado a partir de su receta.",
                                      "cuerpo", e.TEXTO))
         self.cabecera.add_widget(textos)
         controles = MDBoxLayout(adaptive_size=True, spacing=dp(10), pos_hint={"center_y": 0.5})
@@ -166,7 +166,7 @@ class CostCalculatorScreen(MDScreen):
         chips_scroll.add_widget(self.chips)
         self.contenido.add_widget(chips_scroll)
 
-        self.vacio = e.etiqueta("Aún no tienes platos. Crea el primero en Mis recetas.", "cuerpo", e.TEXTO)
+        self.vacio = e.etiqueta("Aún no tienes preparados. Crea el primero en Recetas y preparados.", "cuerpo", e.TEXTO)
 
         self.cuerpo = MDBoxLayout(adaptive_height=True, spacing=dp(20))
         self.cuerpo.add_widget(self._armar_tabla())
@@ -200,7 +200,7 @@ class CostCalculatorScreen(MDScreen):
         t.add_widget(self.filas_box)
         pie = MDBoxLayout(orientation="vertical", adaptive_height=True, padding=(dp(18), dp(12)), spacing=dp(8),
                           md_bg_color=e.FONDO)
-        self.lbl_subtotal = self._fila_total(pie, "Subtotal insumos")
+        self.lbl_subtotal = self._fila_total(pie, "Subtotal ingredientes")
         mano = MDBoxLayout(size_hint_y=None, height=dp(32))
         mano.add_widget(e.etiqueta("+ Mano de obra", "cuerpo", e.TEXTO, pos_hint={"center_y": 0.5}))
         mano.add_widget(MDLabel(text="$", size_hint_x=None, width=dp(14), halign="right", theme_text_color="Custom",
@@ -258,7 +258,7 @@ class CostCalculatorScreen(MDScreen):
         dist.add_widget(self.barra)
         leyenda = MDStackLayout(adaptive_height=True, spacing=(dp(12), dp(4)))
         self.ley = {}
-        for clave, texto, color in (("ins", "Insumos", e.GRIS), ("mano", "Mano de obra", e.GRIS_CLARO),
+        for clave, texto, color in (("ins", "Ingredientes", e.GRIS), ("mano", "Mano de obra", e.GRIS_CLARO),
                                     ("uti", "Utilidad", e.VERDE)):
             item = MDBoxLayout(adaptive_size=True, spacing=dp(5))
             item.add_widget(MDBoxLayout(size_hint=(None, None), size=(dp(8), dp(8)), md_bg_color=color,
@@ -318,7 +318,7 @@ class CostCalculatorScreen(MDScreen):
         self._mostrar()
 
     def seleccionar_plato_externo(self, plato):
-        """El Menú abre aquí el escandallo de un plato."""
+        """La Vitrina abre aquí el escandallo de un preparado."""
         self._plato = plato
         self._reiniciar_simulacion()
         self._porciones = Decimal(1)

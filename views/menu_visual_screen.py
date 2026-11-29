@@ -1,4 +1,4 @@
-"""Menú: los platos como una carta, con foto, precio y margen (prototipo aprobado el 2026-11-27)."""
+"""Vitrina: lo que se vende, con foto, precio y margen (antes «Menú»)."""
 from kivy.metrics import dp
 from kivymd.uix.boxlayout import MDBoxLayout
 from kivymd.uix.card import MDCard
@@ -62,9 +62,9 @@ class MenuVisualScreen(MDScreen):
 
         cabecera = MDBoxLayout(adaptive_height=True)
         textos = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(4))
-        textos.add_widget(e.etiqueta("Inicio / Menú", "pequeno", e.TEXTO_TENUE))
-        textos.add_widget(e.etiqueta("Menú", "titulo", negrita=True))
-        textos.add_widget(e.etiqueta("Tus platos como una carta. Toca uno para ver su escandallo.", "cuerpo", e.TEXTO))
+        textos.add_widget(e.etiqueta("Inicio / Vitrina", "pequeno", e.TEXTO_TENUE))
+        textos.add_widget(e.etiqueta("Vitrina", "titulo", negrita=True))
+        textos.add_widget(e.etiqueta("Tus preparados con foto y precio. Toca uno para ver su escandallo.", "cuerpo", e.TEXTO))
         cabecera.add_widget(textos)
         self.lbl_total = e.etiqueta("", "cuerpo", e.TEXTO, halign="right", pos_hint={"center_y": 0.3})
         self.lbl_total.size_hint_x, self.lbl_total.width = None, dp(100)
@@ -88,9 +88,9 @@ class MenuVisualScreen(MDScreen):
         self.grid.clear_widgets()
         resumen = {p["id"]: r for p, r in escandallo.resumen_platos()}
         platos = storage.get_platos()
-        self.lbl_total.text = f"{len(platos)} {'plato' if len(platos) == 1 else 'platos'}"
+        self.lbl_total.text = f"{len(platos)} {'preparado' if len(platos) == 1 else 'preparados'}"
         if not platos:
-            self.grid.add_widget(e.etiqueta("Aún no tienes platos. Créalos desde Mis recetas.", "cuerpo", e.TEXTO))
+            self.grid.add_widget(e.etiqueta("Aún no tienes preparados. Créalos en Recetas y preparados.", "cuerpo", e.TEXTO))
             return
         for plato in platos:
             self.grid.add_widget(DishCard(plato, resumen[plato["id"]], self._ver_detalle))

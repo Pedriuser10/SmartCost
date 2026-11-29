@@ -4,11 +4,11 @@ from kivy.metrics import dp
 from kivy.uix.floatlayout import FloatLayout
 from kivy.uix.image import Image
 from kivy.uix.modalview import ModalView
-from kivy.uix.widget import Widget
 from kivymd.uix.boxlayout import MDBoxLayout
 from kivymd.uix.button import MDIconButton
 from kivymd.uix.card import MDCard
 from kivymd.uix.label import MDIcon, MDLabel
+from kivymd.uix.scrollview import MDScrollView
 
 from models import confirmaciones, storage
 from views import estilo as e
@@ -18,22 +18,36 @@ ANCHO_BARRA = dp(240)
 ANCHO_ESCRITORIO = dp(900)
 SIN_NAVEGACION = ("login",)
 
-PRINCIPAL = [
-    ("inicio", "Inicio", "view-grid-outline"),
-    ("calcular_costos", "Calcular costos", "calculator-variant-outline"),
-    ("menu_visual", "Menú", "silverware-fork-knife"),
-    ("ingenieria_de_menu", "Ingeniería de menú", "chart-bar"),
-    ("mis_recetas", "Mis recetas", "book-open-variant"),
+PROXIMAMENTE = "proximamente"  # módulo futuro: se muestra atenuado y no navega
+GRUPOS = [
+    (None, [("inicio", "Inicio", "view-grid-outline")]),
+    ("CATÁLOGO", [
+        ("productos", "Productos", "package-variant-closed", PROXIMAMENTE),
+        ("mis_recetas", "Recetas y preparados", "book-open-variant"),
+        ("menu_visual", "Vitrina", "storefront-outline"),
+    ]),
+    ("ANÁLISIS", [
+        ("calcular_costos", "Calcular costos", "calculator-variant-outline"),
+        ("ingenieria_de_menu", "Rentabilidad", "chart-bar"),
+    ]),
+    ("OPERACIÓN", [
+        ("inventario", "Inventario", "warehouse", PROXIMAMENTE),
+        ("compras", "Compras", "cart-outline", PROXIMAMENTE),
+        ("mermas", "Mermas y pérdidas", "delete-outline", PROXIMAMENTE),
+    ]),
+    ("HERRAMIENTAS", [
+        ("confirmar_unidades", "Unidades", "scale-balance"),
+        ("mis_plantillas", "Plantillas", "file-document-outline"),
+        ("acerca_de", "Acerca de", "information-outline"),
+    ]),
 ]
-UTILIDADES = [
-    ("mis_plantillas", "Plantillas", "file-document-outline"),
-    ("acerca_de", "Acerca de", "information-outline"),
-]
-SECCION_DE = {"confirmar_unidades": "mis_recetas", "confirmar_insumo": "mis_recetas", "configuracion": "inicio"}
+SECCION_DE = {"confirmar_insumo": "confirmar_unidades", "configuracion": "inicio"}
 
 
 class ItemNavegacion(MDCard):
-    def __init__(self, pantalla, texto, icono, al_tocar, **kw):
+    """Entrada de la barra. Las de módulos futuros se ven atenuadas con «Pronto» y no navegan."""
+
+    def __init__(self, pantalla, texto, icono, al_tocar, proximamente=False, **kw):
         super().__init__(style="filled", theme_bg_color="Custom", md_bg_color=e.BLANCO, radius=[dp(8)],
                          orientation="horizontal", size_hint_y=None, height=dp(40), padding=(dp(10), 0),
                          spacing=dp(10), **kw)
@@ -46,10 +60,22 @@ class ItemNavegacion(MDCard):
         self.insignia.pos_hint = {"center_y": 0.5}
         self.add_widget(self.icono)
         self.add_widget(self.texto)
-        self.bind(on_release=lambda *_: al_tocar(pantalla))
+        self.proximamente = proximamente
+        if proximamente:
+            self.ripple_behavior = False
+            self.disabled = True
+            pronto = e.pildora("Pronto", "gris")
+            pronto.pos_hint = {"center_y": 0.5}
+            self.add_widget(pronto)
+        else:
+            self.bind(on_release=lambda *_: al_tocar(pantalla))
         self.marcar(False)
 
     def marcar(self, activo):
+        if self.proximamente:
+            self.md_bg_color = e.BLANCO
+            self.icono.text_color = self.texto.text_color = e.GRIS
+            return
         self.md_bg_color = e.ACENTO_FONDO if activo else e.BLANCO
         color = e.ACENTO if activo else e.get_color_from_hex("#3F3F46")
         self.icono.text_color = color
@@ -81,20 +107,24 @@ class BarraLateral(MDBoxLayout):
         marca_fila.add_widget(sello)
         textos = MDBoxLayout(orientation="vertical", pos_hint={"center_y": 0.5}, adaptive_height=True)
         textos.add_widget(e.etiqueta(marca.nombre_marca(), "subtitulo", negrita=True, markup=True))
-        textos.add_widget(e.etiqueta("Gestión gastronómica", "pequeno", e.TEXTO_TENUE))
+        textos.add_widget(e.etiqueta("Costos y rentabilidad", "pequeno", e.TEXTO_TENUE))
         marca_fila.add_widget(textos)
         self.add_widget(marca_fila)
 
         self.items = {}
-        for titulo, grupo in (("PRINCIPAL", PRINCIPAL), ("UTILIDADES", UTILIDADES)):
-            self.add_widget(MDLabel(text=titulo, font_style="Label", role="medium", bold=True,
-                                    theme_text_color="Custom", text_color=e.GRIS, size_hint_y=None,
-                                    height=dp(30), padding=(dp(10), 0)))
-            for pantalla, texto, icono in grupo:
-                item = ItemNavegacion(pantalla, texto, icono, self._al_navegar)
+        desplazable = MDScrollView(do_scroll_x=False, bar_width=dp(2))
+        lista = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(2))
+        for titulo, grupo in GRUPOS:
+            if titulo:
+                lista.add_widget(MDLabel(text=titulo, font_style="Label", role="medium", bold=True,
+                                         theme_text_color="Custom", text_color=e.GRIS, size_hint_y=None,
+                                         height=dp(30), padding=(dp(10), dp(6), 0, 0)))
+            for pantalla, texto, icono, *extra in grupo:
+                item = ItemNavegacion(pantalla, texto, icono, self._al_navegar, proximamente=bool(extra))
                 self.items[pantalla] = item
-                self.add_widget(item)
-        self.add_widget(Widget())
+                lista.add_widget(item)
+        desplazable.add_widget(lista)
+        self.add_widget(desplazable)
 
         self.aviso = e.tarjeta(padding=dp(12), spacing=dp(6))
         self.aviso.md_bg_color = e.FONDO
@@ -103,7 +133,7 @@ class BarraLateral(MDBoxLayout):
         self.pildora_pendientes = e.pildora("", "ambar")
         fila.add_widget(self.pildora_pendientes)
         self.aviso.add_widget(fila)
-        self.aviso.add_widget(e.etiqueta("Confírmalas para corregir los costos de los insumos comprados por paquete.",
+        self.aviso.add_widget(e.etiqueta("Confírmalas para corregir los costos de los ingredientes comprados por paquete.",
                                          "pequeno", e.TEXTO))
         self.aviso.add_widget(e.boton("Confirmar unidades", lambda: self._al_navegar("confirmar_unidades"),
                                       tipo="borde", alto=dp(32)))
@@ -122,7 +152,7 @@ class BarraLateral(MDBoxLayout):
             pendientes = r[confirmaciones.PENDIENTE] + r[confirmaciones.REVISAR]
         except Exception:
             pendientes = 0
-        self.items["mis_recetas"].poner_insignia(pendientes)
+        self.items["confirmar_unidades"].poner_insignia(pendientes)
         self.aviso.opacity = 1 if pendientes else 0
         self.aviso.disabled = not pendientes
         e.cambiar_pildora(self.pildora_pendientes, f"{pendientes} pendientes", "ambar")

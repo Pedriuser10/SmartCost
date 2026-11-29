@@ -85,7 +85,7 @@ class LoginScreen(MDScreen):
         textos_marca = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(1),
                                    pos_hint={"center_y": 0.5})
         textos_marca.add_widget(_etiqueta(marca.nombre_marca(), ("Title", "large"), negrita=True, markup=True))
-        textos_marca.add_widget(_etiqueta("Costos y márgenes para tu cocina", ("Body", "small"), TEXTO_SUAVE))
+        textos_marca.add_widget(_etiqueta("Costos y rentabilidad para tu negocio", ("Body", "small"), TEXTO_SUAVE))
         fila_marca.add_widget(textos_marca)
         raiz.add_widget(fila_marca)
 
@@ -223,7 +223,7 @@ class LoginScreen(MDScreen):
     def _aplicar_modo(self):
         crear = self.modo_registro
         self.titulo.text = "Crea tu cuenta" if crear else "Accede a tus costos"
-        self.bajada.text = ("Empieza a calcular el costo real de tus platos." if crear
+        self.bajada.text = ("Empieza a calcular el costo real de lo que vendes." if crear
                             else "Calcula, organiza y haz crecer tu negocio.")
         self.txt_accion.text = "Crear cuenta" if crear else "Iniciar sesión"
         for pestana, activa in ((self.pestana_entrar, not crear), (self.pestana_crear, crear)):

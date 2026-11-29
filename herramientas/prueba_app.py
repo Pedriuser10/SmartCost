@@ -100,6 +100,21 @@ class PruebaApp(main.SmartCostApp):
         verificar("aviso de unidades", "0 de 14" in inicio.lbl_aviso.text, inicio.lbl_aviso.text)
         self._foto("01_inicio")
 
+    def paso_02b_navegacion(self):
+        barra = self.root.barra
+        nombres = {k: i.texto.text for k, i in barra.items.items()}
+        verificar("nombres nuevos en la barra", nombres.get("mis_recetas") == "Recetas y preparados"
+                  and nombres.get("menu_visual") == "Vitrina" and nombres.get("ingenieria_de_menu") == "Rentabilidad",
+                  str(nombres))
+        verificar("módulos futuros marcados «Pronto»",
+                  all(barra.items[k].proximamente for k in ("productos", "inventario", "compras", "mermas")))
+        barra.items["productos"].dispatch("on_release")
+        verificar("«Productos» todavía no navega", self.root.current == "inicio", self.root.current)
+        self.root.ir_a("confirmar_unidades")
+        verificar("Unidades se abre desde la barra", self.root.current == "confirmar_unidades")
+        verificar("Unidades queda marcada como activa", barra.items["confirmar_unidades"].texto.bold)
+        self.root.ir_a("inicio")
+
     def paso_03_calcular(self):
         self.root.ir_a("calcular_costos")
         calc = self._pantalla("calcular_costos")
@@ -128,8 +143,8 @@ class PruebaApp(main.SmartCostApp):
     def paso_06_confirmar(self):
         self._pantalla("confirmar_insumo")._confirmar()
         verificar("confirmar una unidad", "1 de 14" in self._pantalla("confirmar_unidades").lbl_listos.text)
-        verificar("insignia de la barra baja a 13",
-                  self.root.barra.items["mis_recetas"].insignia._texto.text == "13")
+        verificar("insignia de Unidades baja a 13",
+                  self.root.barra.items["confirmar_unidades"].insignia._texto.text == "13")
 
     def paso_07_costo_con_confirmacion(self):
         self.root.ir_a("calcular_costos")
@@ -142,10 +157,13 @@ class PruebaApp(main.SmartCostApp):
         self.root.ir_a("mis_recetas")
         recetas = self._pantalla("mis_recetas")
         verificar("tabla de insumos", len(recetas.tabla.children) >= 14, str(len(recetas.tabla.children)))
+        self._foto("03_recetas")
+
+    def paso_08b_dialogo_insumo(self):
         from models import storage
+        recetas = self._pantalla("mis_recetas")
         recetas.abrir_dialogo(storage.get_insumos()[0])
         verificar("diálogo de edición de insumo", recetas.dialog is not None and recetas.dialog.parent is not None)
-        self._foto("03_recetas")
 
     def paso_09_menu(self):
         self._pantalla("mis_recetas").dialog.dismiss()

@@ -70,7 +70,7 @@ def leer_csv_recetas(ruta):
         try:
             nombre_plato = fila["plato"]
             if not nombre_plato or not fila["insumo"]:
-                raise ValueError("falta el nombre del plato o del insumo")
+                raise ValueError("falta el nombre del preparado o del ingrediente")
             if nombre_plato not in platos_data:
                 platos_data[nombre_plato] = {
                     "precio_venta": numero(fila["precio_venta"], "precio_venta"),
@@ -168,7 +168,7 @@ class PlantillasScreen(MDScreen):
         ), dp(30)))
         card.add_widget(alto_segun_texto(MDLabel(
             text=f"{len(PROTEINAS)} proteínas × {len(GUARNICIONES)} guarniciones × {len(SALSAS)} salsas "
-                 f"= {len(PROTEINAS) * len(GUARNICIONES) * len(SALSAS)} platos posibles.",
+                 f"= {len(PROTEINAS) * len(GUARNICIONES) * len(SALSAS)} preparados posibles.",
             theme_text_color="Secondary",
         ), dp(24)))
 
@@ -188,12 +188,12 @@ class PlantillasScreen(MDScreen):
         selectores.add_widget(self.btn_salsa)
         card.add_widget(selectores)
 
-        self.nombre_combo_field = MDTextField(MDTextFieldHintText(text="Nombre del plato (se sugiere solo)"))
+        self.nombre_combo_field = MDTextField(MDTextFieldHintText(text="Nombre del preparado (se sugiere solo)"))
         self.precio_combo_field = MDTextField(MDTextFieldHintText(text="Precio de venta"), input_filter="float")
         card.add_widget(self.nombre_combo_field)
         card.add_widget(self.precio_combo_field)
 
-        crear_btn = MDButton(MDButtonText(text="CREAR PLATO CON ESTA COMBINACIÓN"), style="filled", size_hint_y=None, height=dp(48))
+        crear_btn = MDButton(MDButtonText(text="CREAR PREPARADO CON ESTA COMBINACIÓN"), style="filled", size_hint_y=None, height=dp(48))
         crear_btn.bind(on_release=lambda x: self._crear_combo())
         card.add_widget(crear_btn)
         return alto_segun_contenido(card)
@@ -251,7 +251,7 @@ class PlantillasScreen(MDScreen):
         _crear_plato_con_insumos(nombre, precio_venta, mano_obra=400, lista_insumos=insumos)
 
         self.estado_label.text_color = (0.2, 0.8, 0.4, 1)
-        self.estado_label.text = f"'{nombre}' se creó con su receta. Revísalo en Mis Recetas."
+        self.estado_label.text = f"'{nombre}' se creó con su receta. Revísalo en Recetas y preparados."
         self.precio_combo_field.text = ""
 
     # ---------- Sección 2: importar desde CSV ----------
@@ -262,13 +262,13 @@ class PlantillasScreen(MDScreen):
             padding=dp(16), spacing=dp(8), theme_bg_color="Custom", md_bg_color=(1, 1, 1, 1), radius=[dp(10)],
         )
         card.add_widget(alto_segun_texto(MDLabel(
-            text="Importar mis recetas desde CSV", bold=True, font_style="Title", role="large",
+            text="Importar recetas desde CSV", bold=True, font_style="Title", role="large",
             theme_text_color="Custom", text_color=(0.1, 0.1, 0.1, 1),
         ), dp(30)))
         card.add_widget(alto_segun_texto(MDLabel(
-            text="El archivo debe tener columnas: plato, precio_venta, mano_obra, "
+            text="El archivo debe tener columnas: plato (nombre del preparado), precio_venta, mano_obra, "
                  "insumo, unidad, precio, merma_pct, cantidad. Una fila por cada "
-                 "insumo de cada plato (el mismo nombre de plato se repite en varias filas).",
+                 "ingrediente de cada preparado (el mismo nombre se repite en varias filas).",
             theme_text_color="Secondary",
         )))
         btn = MDButton(MDButtonText(text="ELEGIR ARCHIVO CSV"), style="outlined", size_hint_y=None, height=dp(48))
@@ -307,7 +307,7 @@ class PlantillasScreen(MDScreen):
             _crear_plato_con_insumos(nombre_plato, datos["precio_venta"], datos["mano_obra"], datos["insumos"])
 
         self.estado_label.text_color = (0.2, 0.8, 0.4, 1)
-        self.estado_label.text = f"Se importaron {len(platos_data)} plato(s) desde el CSV."
+        self.estado_label.text = f"Se importaron {len(platos_data)} preparado(s) desde el CSV."
 
     # ---------- Sección 3: accesos rápidos (recetas típicas) ----------
 
@@ -330,7 +330,7 @@ class PlantillasScreen(MDScreen):
         card.add_widget(alto_segun_texto(MDLabel(text=plantilla["nombre"], bold=True,
                                                  theme_text_color="Custom", text_color=(0.1, 0.1, 0.1, 1)), dp(24)))
         card.add_widget(alto_segun_texto(MDLabel(
-            text=f"{len(plantilla['insumos'])} insumos  ·  venta sugerida ${plantilla['precio_venta_sugerido']:,.0f}",
+            text=f"{len(plantilla['insumos'])} ingredientes  ·  venta sugerida ${plantilla['precio_venta_sugerido']:,.0f}",
             theme_text_color="Secondary",
         ), dp(24)))
         usar_btn = MDButton(MDButtonText(text="USAR ESTA PLANTILLA"), style="filled", size_hint_y=None, height=dp(48))
