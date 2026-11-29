@@ -25,7 +25,7 @@ from kivymd.uix.textfield import MDTextField, MDTextFieldHintText
 
 from models import confirmaciones as conf, storage
 from services.calculo_costos import UNIDADES
-from views import marca
+from views import estado, marca
 from views.utils import alto_segun_texto, set_texto_boton
 
 LISTA, DETALLE = "confirmar_unidades", "confirmar_insumo"
@@ -179,13 +179,17 @@ class UnidadesScreen(MDScreen):
         self.add_widget(raiz)
 
     def on_pre_enter(self, *args):
-        self.refrescar()
+        self.refrescar(forzar=False)
 
     def _filtrar(self, clave):
         self.filtro = clave
         self.refrescar()
 
-    def refrescar(self):
+    def refrescar(self, forzar=True):
+        if not hasattr(self, "_dibujada"):
+            self._dibujada = estado.Recordar()
+        if self._dibujada.igual(self.filtro) and not forzar:
+            return
         self.lista.clear_widgets()
         try:
             datos = conf.cargar()

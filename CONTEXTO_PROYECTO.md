@@ -1004,6 +1004,10 @@ tests` y `python3 herramientas/prueba_app.py` a 1280 y 432 px):
 0. Herramienta de regresión de la interfaz en el repositorio. Hecha.
 1. Identidad y navegación: textos, barra lateral por grupos y módulos futuros marcados
    «Pronto». Hecha.
+   1.5. Rendimiento (2026-11-29): miniaturas de las fotos en `datos/miniaturas/` (las
+   originales no se tocan), las pantallas solo se rearman si cambian los datos
+   (`views/estado.py`), buscador con espera de 0,25 s que reutiliza las filas, filas y
+   celdas de tabla livianas (`estilo.FilaLigera`/`TextoLigero`) y transición de 0,18 s.
 2. Modelo de Productos (`productos.json`) con pruebas, sin pantalla.
 3. Pantalla de Productos.
 4. Rentabilidad unificada (productos y preparados).

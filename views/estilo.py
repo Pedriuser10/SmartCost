@@ -1,7 +1,12 @@
 """Sistema visual del rediseño (prototipo aprobado el 2026-11-27): colores y piezas comunes."""
 from decimal import Decimal
 
-from kivy.metrics import dp
+from kivy.graphics import Color, Rectangle, RoundedRectangle
+from kivy.metrics import dp, sp
+from kivy.properties import ColorProperty
+from kivy.uix.behaviors import ButtonBehavior
+from kivy.uix.boxlayout import BoxLayout
+from kivy.uix.label import Label
 from kivy.utils import get_color_from_hex
 from kivymd.uix.boxlayout import MDBoxLayout
 from kivymd.uix.button import MDButton, MDButtonText
@@ -79,12 +84,71 @@ def tarjeta(**kw):
     return t
 
 
+# ---------- piezas livianas para tablas y listas ----------
+# Las filas de una tabla se crean por decenas cada vez que cambian los datos. Los widgets de
+# KivyMD (tarjeta con onda, etiqueta temática) cuestan varias veces más que los de Kivy, y
+# en el teléfono eso se nota. Estas versiones se ven igual y usan las mismas fuentes.
+
+class TextoLigero(Label):
+    """Como MDLabel con font_style/role fijos, pero sin el sistema de temas."""
+    text_color = ColorProperty(TITULO)
+
+    def __init__(self, fuente="Body", rol="medium", ajustar=True, **kw):
+        from kivymd.app import MDApp
+        estilo = MDApp.get_running_app().theme_cls.font_styles[fuente][rol]
+        kw.setdefault("font_name", estilo["font-name"])
+        kw.setdefault("font_size", sp(estilo["font-size"]))
+        kw.setdefault("valign", "middle")
+        super().__init__(**kw)
+        self.color = self.disabled_color = self.text_color  # igual aunque la fila esté deshabilitada
+        self.bind(text_color=self.setter("color"), color=self.setter("disabled_color"))
+        if ajustar:  # texto que se parte en líneas según el ancho, alto según el texto
+            self.bind(width=lambda w, a: setattr(w, "text_size", (a, None)),
+                      texture_size=lambda w, t: setattr(w, "height", t[1]))
+        else:  # del tamaño justo de su texto
+            self.size_hint = (None, None)
+            self.bind(texture_size=self.setter("size"))
+
+
+class _ConFondo:
+    md_bg_color = ColorProperty((0, 0, 0, 0))
+
+    def _pintar_fondo(self, radio=0):
+        with self.canvas.before:
+            self._color_fondo = Color(rgba=self.md_bg_color)
+            self._fondo = RoundedRectangle(radius=[radio]) if radio else Rectangle()
+        self.bind(pos=self._mover_fondo, size=self._mover_fondo,
+                  md_bg_color=lambda w, c: setattr(self._color_fondo, "rgba", c))
+
+    def _mover_fondo(self, *args):
+        self._fondo.pos, self._fondo.size = self.pos, self.size
+
+
+class CajaPildora(_ConFondo, BoxLayout):
+    def __init__(self, fondo, **kw):
+        super().__init__(size_hint=(None, None), padding=(dp(8), dp(3)), md_bg_color=fondo, **kw)
+        self._pintar_fondo(dp(10))
+        self.bind(minimum_size=self.setter("size"))
+
+
+class FilaLigera(_ConFondo, ButtonBehavior, BoxLayout):
+    """Fila de tabla tocable; al presionarla se oscurece un poco en vez de la onda de MDCard."""
+
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self._base = self.md_bg_color
+        self._pintar_fondo()
+
+    def on_state(self, w, estado):
+        if self._tocable:
+            self.md_bg_color = BORDE_SUAVE if estado == "down" else self._base
+
+
 def pildora(texto, tono):
     fondo, color = TONO[tono]
-    caja = MDBoxLayout(adaptive_size=True, padding=(dp(8), dp(3)), md_bg_color=fondo, radius=[dp(10)])
-    caja.add_widget(MDLabel(text=texto, adaptive_size=True, font_style="Label", role="large", bold=True,
-                            theme_text_color="Custom", text_color=color))
-    caja._texto = caja.children[0]
+    caja = CajaPildora(fondo)
+    caja._texto = TextoLigero("Label", "large", ajustar=False, text=texto, bold=True, text_color=color)
+    caja.add_widget(caja._texto)
     return caja
 
 
@@ -152,9 +216,8 @@ def celda(contenido, ancho=None, alin="left", estilo="cuerpo", color=TITULO, neg
     """Celda de tabla: texto o widget, con ancho fijo opcional."""
     if isinstance(contenido, str):
         fuente, rol = ESTILOS[estilo]
-        w = MDLabel(text=contenido, font_style=fuente, role=rol, bold=negrita, halign=alin, markup=markup,
-                    theme_text_color="Custom", text_color=color, size_hint_y=None)
-        w.bind(texture_size=lambda l, t: setattr(l, "height", t[1]))
+        w = TextoLigero(fuente, rol, text=contenido, bold=negrita, halign=alin, markup=markup,
+                        text_color=color, size_hint_y=None)
     else:
         w = contenido
     w.pos_hint = {"center_y": 0.5}
@@ -164,9 +227,9 @@ def celda(contenido, ancho=None, alin="left", estilo="cuerpo", color=TITULO, neg
 
 
 def fila_tabla(celdas, al_tocar=None, alto_min=dp(44), relleno=dp(18)):
-    f = MDCard(style="filled", theme_bg_color="Custom", md_bg_color=BLANCO, radius=[0], orientation="horizontal",
-               padding=(relleno, dp(8)), spacing=dp(10), size_hint_y=None, height=alto_min,
-               ripple_behavior=al_tocar is not None)
+    f = FilaLigera(md_bg_color=BLANCO, orientation="horizontal", padding=(relleno, dp(8)), spacing=dp(10),
+                   size_hint_y=None, height=alto_min)
+    f._tocable = al_tocar is not None
     for c in celdas:
         f.add_widget(c)
     f.bind(minimum_height=lambda w, h: setattr(w, "height", max(alto_min, h)))

@@ -1,5 +1,5 @@
 from kivymd.app import MDApp
-from kivy.uix.screenmanager import ScreenManager
+from kivy.uix.screenmanager import ScreenManager, SlideTransition
 from views.login_screen import LoginScreen
 from views.home_screen import HomeScreen 
 from views.module_screen import ModuleScreen
@@ -75,7 +75,7 @@ class SmartCostApp(MDApp):
         Window.softinput_mode = "below_target"
         Window.bind(on_keyboard=self._tecla)
 
-        sm = ScreenManager()
+        sm = ScreenManager(transition=SlideTransition(duration=0.18))  # por defecto 0.4 s
         pantallas = [LoginScreen, HomeScreen, CostCalculatorScreen, RecetasScreen, IngenieriaMenuScreen, MenuVisualScreen, PlantillasScreen,
                      UnidadesScreen, ConfirmarInsumoScreen]
 

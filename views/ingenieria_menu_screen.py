@@ -9,7 +9,7 @@ from kivymd.uix.screen import MDScreen
 from kivymd.uix.scrollview import MDScrollView
 
 from services import escandallo
-from views import estilo as e
+from views import estado, estilo as e
 
 ROJO_BARRA = e.get_color_from_hex("#FCA5A5")
 COLUMNAS = [("PREPARADO", None, "left"), ("PRECIO DE VENTA", dp(130), "right"),
@@ -73,7 +73,7 @@ class IngenieriaMenuScreen(MDScreen):
         self.contenido.add_widget(textos)
 
         self.grafico = e.tarjeta(padding=(dp(20), dp(18)), spacing=dp(14))
-        enc = MDBoxLayout(adaptive_height=True)
+        enc = self.enc_grafico = MDBoxLayout(adaptive_height=True, spacing=dp(10))
         enc.add_widget(e.etiqueta("Margen por preparado", "subtitulo", negrita=True))
         self.seg_escala = e.Segmentado(None, [("prop", "Proporcional"), ("rec", "Recortada ±100 %")],
                                        self._escala, activo="prop")
@@ -94,6 +94,7 @@ class IngenieriaMenuScreen(MDScreen):
     def _acomodar(self, *args):
         relleno = dp(36) if self.width >= dp(760) else dp(16)
         self.contenido.padding = (relleno, dp(28) if relleno > dp(20) else dp(20))
+        self.enc_grafico.orientation = "horizontal" if self.width >= dp(600) else "vertical"
         compacta = self.width < dp(900)
         if compacta != getattr(self, "_compacta", None):
             self._compacta = compacta
@@ -101,13 +102,17 @@ class IngenieriaMenuScreen(MDScreen):
                 self.refrescar()
 
     def on_pre_enter(self, *args):
-        self.refrescar()
+        self.refrescar(forzar=False)
 
     def _escala(self, clave):
         self.recortada = clave == "rec"
         self.refrescar()
 
-    def refrescar(self):
+    def refrescar(self, forzar=True):
+        if not hasattr(self, "_dibujada"):
+            self._dibujada = estado.Recordar()
+        if self._dibujada.igual(self.recortada, self.width < dp(900)) and not forzar:
+            return
         resumen = escandallo.resumen_platos()
         self.barras.clear_widgets()
         self.tabla.clear_widgets()

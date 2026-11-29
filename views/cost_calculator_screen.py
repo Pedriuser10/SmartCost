@@ -18,7 +18,7 @@ from kivymd.uix.scrollview import MDScrollView
 
 from models import storage
 from services import escandallo
-from views import estilo as e
+from views import estado, estilo as e
 
 ANCHO_DOS_COLUMNAS = dp(980)
 ANCHO_CABECERA_EN_FILA = dp(900)
@@ -308,6 +308,11 @@ class CostCalculatorScreen(MDScreen):
     # ---------- datos ----------
 
     def on_pre_enter(self, *args):
+        if not hasattr(self, "_dibujada"):
+            self._dibujada = estado.Recordar()
+        # Si los datos no cambiaron, lo que está en pantalla (con la simulación) sigue válido.
+        if self._dibujada.igual() and self._plato is not None and self._filas:
+            return
         platos = storage.get_platos()
         if self._plato is not None:
             self._plato = storage.get_plato(self._plato["id"])

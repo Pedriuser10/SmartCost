@@ -165,12 +165,36 @@ class PruebaApp(main.SmartCostApp):
         recetas.abrir_dialogo(storage.get_insumos()[0])
         verificar("diálogo de edición de insumo", recetas.dialog is not None and recetas.dialog.parent is not None)
 
+    def paso_08c_buscar(self):
+        recetas = self._pantalla("mis_recetas")
+        if recetas.dialog:
+            recetas.dialog.dismiss()
+        self._fila_antes = recetas._filas[0][1]
+        recetas._buscar(None, "carn")  # filtra 0,25 s después de la última tecla
+
+    def paso_08d_resultado_busqueda(self):
+        recetas = self._pantalla("mis_recetas")
+        visibles = [w for w in recetas.tabla.children if w in [f for _, f in recetas._filas]]
+        verificar("el buscador filtra (carne y carne molida)", len(visibles) == 2, str(len(visibles)))
+        recetas._buscar(None, "")
+        recetas._aplicar_filtro()
+        recetas.on_pre_enter()
+        verificar("volver sin cambios no rearma la tabla", recetas._filas[0][1] is self._fila_antes)
+
     def paso_09_menu(self):
         self._pantalla("mis_recetas").dialog.dismiss()
         self.root.ir_a("menu_visual")
         menu = self._pantalla("menu_visual")
         verificar("tarjetas del menú", len(menu.grid.children) == 3, str(len(menu.grid.children)))
         self._foto("04_menu")
+
+    def paso_09b_miniaturas(self):
+        from kivymd.uix.fitimage import FitImage
+        from models import miniaturas
+        menu = self._pantalla("menu_visual")
+        fuentes = [w.source for w in menu.walk() if isinstance(w, FitImage)]
+        verificar("la Vitrina muestra miniaturas, no las fotos originales",
+                  len(fuentes) == 3 and all(f.startswith(miniaturas.carpeta()) for f in fuentes), str(len(fuentes)))
 
     def paso_10_ingenieria(self):
         self.root.ir_a("ingenieria_de_menu")

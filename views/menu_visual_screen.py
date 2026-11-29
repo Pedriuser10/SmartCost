@@ -8,9 +8,12 @@ from kivymd.uix.label import MDIcon
 from kivymd.uix.screen import MDScreen
 from kivymd.uix.scrollview import MDScrollView
 
-from models import storage
+from models import miniaturas, storage
 from services import escandallo
-from views import estilo as e
+from views import estado, estilo as e
+
+
+LADO_FOTO = 720  # px: nítida en la tarjeta más ancha sin decodificar la foto completa
 
 
 class DishCard(MDCard):
@@ -22,7 +25,8 @@ class DishCard(MDCard):
         self.foto = MDBoxLayout(size_hint_y=None, height=dp(160), md_bg_color=e.BORDE_SUAVE, radius=[dp(12), dp(12), 0, 0])
         ruta = storage.ruta_imagen(plato.get("imagen"))
         if ruta:
-            self.foto.add_widget(FitImage(source=ruta, radius=[dp(12), dp(12), 0, 0]))
+            miniaturas.pedir(ruta, LADO_FOTO,
+                             lambda r: self.foto.add_widget(FitImage(source=r, radius=[dp(12), dp(12), 0, 0])))
         else:
             self.foto.add_widget(MDIcon(icon="silverware-fork-knife", halign="center", theme_font_size="Custom",
                                         font_size="48sp", theme_text_color="Custom", text_color=e.GRIS,
@@ -74,6 +78,7 @@ class MenuVisualScreen(MDScreen):
         self.grid = MDGridLayout(cols=3, spacing=dp(18), adaptive_height=True)
         self.contenido.add_widget(self.grid)
         self.bind(width=self.ajustar_columnas)
+        self._dibujada = estado.Recordar()
 
     def ajustar_columnas(self, *args):
         ancho = self.width
@@ -82,9 +87,11 @@ class MenuVisualScreen(MDScreen):
         self.contenido.padding = (relleno, dp(28) if relleno > dp(20) else dp(20))
 
     def on_pre_enter(self, *args):
-        self.refrescar()
+        self.refrescar(forzar=False)
 
-    def refrescar(self):
+    def refrescar(self, forzar=True):
+        if self._dibujada.igual() and not forzar:
+            return
         self.grid.clear_widgets()
         resumen = {p["id"]: r for p, r in escandallo.resumen_platos()}
         platos = storage.get_platos()
