@@ -2,7 +2,7 @@
 from decimal import Decimal
 
 from kivy.graphics import Color, Rectangle, RoundedRectangle
-from kivy.metrics import dp, sp
+from kivy.metrics import dp
 from kivy.properties import ColorProperty
 from kivy.uix.behaviors import ButtonBehavior
 from kivy.uix.boxlayout import BoxLayout
@@ -97,7 +97,7 @@ class TextoLigero(Label):
         from kivymd.app import MDApp
         estilo = MDApp.get_running_app().theme_cls.font_styles[fuente][rol]
         kw.setdefault("font_name", estilo["font-name"])
-        kw.setdefault("font_size", sp(estilo["font-size"]))
+        kw.setdefault("font_size", estilo["font-size"])  # KivyMD ya lo entrega en px (con sp aplicado)
         kw.setdefault("valign", "middle")
         super().__init__(**kw)
         self.color = self.disabled_color = self.text_color  # igual aunque la fila esté deshabilitada
