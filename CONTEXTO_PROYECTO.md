@@ -1008,7 +1008,9 @@ tests` y `python3 herramientas/prueba_app.py` a 1280 y 432 px):
    originales no se tocan), las pantallas solo se rearman si cambian los datos
    (`views/estado.py`), buscador con espera de 0,25 s que reutiliza las filas, filas y
    celdas de tabla livianas (`estilo.FilaLigera`/`TextoLigero`) y transición de 0,18 s.
-2. Modelo de Productos (`productos.json`) con pruebas, sin pantalla.
+2. Modelo de Productos (`productos.json`) con pruebas, sin pantalla. Hecha: `models/productos.py`
+   (nombre único, categoría, unidad de venta, costo, precio, stock y mínimo opcionales;
+   lee montos a la chilena, «$1.290» = 1290; un archivo dañado nunca se sobrescribe).
 3. Pantalla de Productos.
 4. Rentabilidad unificada (productos y preparados).
 5. Inicio con indicadores combinados, alertas y accesos rápidos.
