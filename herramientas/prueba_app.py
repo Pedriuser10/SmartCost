@@ -237,6 +237,27 @@ class PruebaApp(main.SmartCostApp):
         verificar("buscar por categoría", sum(1 for w in prod.tabla.children if w in filas) == 1)
         prod.campo_buscar.text = ""
 
+    def paso_10e_rentabilidad_unificada(self):
+        self.root.ir_a("ingenieria_de_menu")
+        ing = self._pantalla("ingenieria_de_menu")
+        verificar("Rentabilidad junta preparados y productos", len(ing.barras.children) == 4,
+                  str(len(ing.barras.children)))
+        verificar("indicador de pérdidas", ing.kpi["perdida"].text == "2 de 4", ing.kpi["perdida"].text)
+        ing._filtrar("producto")
+        verificar("filtro Productos", len(ing.barras.children) == 1)
+        self._foto("07_rentabilidad")
+
+    def paso_10f_rentabilidad_abre_producto(self):
+        from kivymd.uix.boxlayout import MDBoxLayout  # noqa: F401
+        ing = self._pantalla("ingenieria_de_menu")
+        filas = [w for w in ing.tabla.children if hasattr(w, "_tocable") and w._tocable]
+        filas[0].dispatch("on_release")
+        prod = self._pantalla("productos")
+        verificar("tocar un producto abre su ficha", self.root.current == "productos"
+                  and prod.dialog is not None and prod.campos["nombre"].text == "Coca-Cola 350 ml")
+        prod.dialog.dismiss()
+        ing._filtrar("todo")
+
     def paso_11_cerrar_sesion(self):
         self.root.ir_a("inicio")
         self._pantalla("inicio")._cerrar_sesion()

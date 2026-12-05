@@ -1013,7 +1013,17 @@ tests` y `python3 herramientas/prueba_app.py` a 1280 y 432 px):
    lee montos a la chilena, «$1.290» = 1290; un archivo dañado nunca se sobrescribe).
 3. Pantalla de Productos. Hecha: `views/productos_screen.py` (indicadores, filtros «Stock bajo» y
    «Con pérdida», buscador por nombre o categoría, diálogo con vista previa del margen).
-4. Rentabilidad unificada (productos y preparados).
+4. Rentabilidad unificada (productos y preparados). Hecha: `services/rentabilidad.py` (solo lee
+   `escandallo.resumen_platos()` y `productos.json`; misma definición de margen) y la pantalla
+   Rentabilidad con indicadores, filtro Todo / Preparados / Productos, gráfico y sugerencias;
+   tocar una fila abre el escandallo o la ficha del producto. Sin IVA ni volúmenes de venta.
 5. Inicio con indicadores combinados, alertas y accesos rápidos.
 6. Vitrina con productos.
 7. Mermas y pérdidas (registro con su costo, sin descontar stock).
+
+Pendiente de definir con el autor (2026-12-05): **roles en la app**. Hoy todos los usuarios ven
+lo mismo, como un administrador. El esquema de Supabase ya tiene propietario, administrador y
+empleado, pero la app no los usa. Toca la autenticación, que no se modifica sin autorización:
+se hará como etapa aparte, después de acordar qué ve y qué puede hacer cada rol.
+También propuesto y sin decidir: indicadores económicos (dólar, euro, UF, IPC) desde
+mindicador.cl, que exigiría agregar el permiso de internet a la app.
