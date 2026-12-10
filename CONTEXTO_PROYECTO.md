@@ -1017,7 +1017,13 @@ tests` y `python3 herramientas/prueba_app.py` a 1280 y 432 px):
    `escandallo.resumen_platos()` y `productos.json`; misma definición de margen) y la pantalla
    Rentabilidad con indicadores, filtro Todo / Preparados / Productos, gráfico y sugerencias;
    tocar una fila abre el escandallo o la ficha del producto. Sin IVA ni volúmenes de venta.
-5. Inicio con indicadores combinados, alertas y accesos rápidos.
+5. Inicio con indicadores combinados, alertas y accesos rápidos. Hecha: `services/inicio.py` (solo
+   lee; usa `rentabilidad.items()` y `productos.estado_stock`) y el inicio con cuatro indicadores
+   (margen promedio de todo, lo más rentable, productos con su stock, ingredientes), alertas
+   (pérdidas de la peor a la menor, sin stock y stock bajo; se ven 5 y el resto con «Ver N más»;
+   tocar una abre el escandallo o la ficha del producto), accesos rápidos (Agregar producto,
+   Calcular un preparado, Ver rentabilidad) y la tarjeta Productos en Herramientas. El aviso de
+   unidades por confirmar sigue igual y no se repite como alerta.
 6. Vitrina con productos.
 7. Mermas y pérdidas (registro con su costo, sin descontar stock).
 

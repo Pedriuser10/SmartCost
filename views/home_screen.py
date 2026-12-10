@@ -1,5 +1,8 @@
-"""Inicio: saludo, aviso de unidades por confirmar, herramientas y resumen (prototipo del 2026-11-27)."""
+"""Inicio: saludo, aviso de unidades por confirmar, indicadores combinados, alertas, accesos
+rápidos y herramientas (etapa 5; base del prototipo del 2026-11-27)."""
 from kivy.metrics import dp
+from kivy.uix.boxlayout import BoxLayout
+from kivy.uix.widget import Widget
 from kivy.utils import get_color_from_hex
 from kivymd.uix.boxlayout import MDBoxLayout
 from kivymd.uix.card import MDCard
@@ -10,12 +13,16 @@ from kivymd.uix.screen import MDScreen
 from kivymd.uix.scrollview import MDScrollView
 
 from models import confirmaciones, storage
-from services import auth, escandallo
+from services import auth, inicio, rentabilidad as R
 from views import estilo as e
+from views.estado import Recordar
+from views.ingenieria_menu_screen import abrir_item
+from views.productos_screen import cantidad
 from widgets.module_card import ModuleCard
 
 MODULES = [
     ("Calcular costos", "Costo real y margen de cada preparado", "calculator-variant-outline", "#0F766E", "#F0FDFA", "calcular_costos"),
+    ("Productos", "Lo que compras y revendes", "package-variant-closed", "#0369A1", "#F0F9FF", "productos"),
     ("Vitrina", "Lo que vendes, con foto y precio", "silverware-fork-knife", "#B45309", "#FFFBEB", "menu_visual"),
     ("Rentabilidad", "Márgenes y sugerencias", "chart-bar", "#1D4ED8", "#EFF6FF", "ingenieria_de_menu"),
     ("Recetas y preparados", "Preparados e ingredientes", "book-open-variant", "#C2410C", "#FFF7ED", "mis_recetas"),
@@ -23,10 +30,23 @@ MODULES = [
     ("Acerca de", "La app y soporte", "information-outline", "#52525B", "#F4F4F5", "acerca_de"),
 ]
 
+ALERTAS_VISIBLES = 5
+TIPO_ALERTA = {
+    inicio.PERDIDA: ("Pérdida", "rojo"),
+    inicio.AGOTADO: ("Sin stock", "rojo"),
+    inicio.STOCK_BAJO: ("Stock bajo", "ambar"),
+}
+
+
+def _n(k, singular, plural):
+    return f"{k} {singular if k == 1 else plural}"
+
 
 class HomeScreen(MDScreen):
     def __init__(self, **kwargs):
         super().__init__(name="inicio", md_bg_color=e.FONDO, **kwargs)
+        self._dibujada = Recordar()
+        self._todas = False
         scroll = MDScrollView(do_scroll_x=False)
         self.contenido = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(22), padding=(dp(36), dp(28)))
         scroll.add_widget(self.contenido)
@@ -47,29 +67,41 @@ class HomeScreen(MDScreen):
         self.aviso = self._armar_aviso()
         self.contenido.add_widget(self.slot_aviso)
 
+        self.contenido.add_widget(e.etiqueta("RESUMEN", "etiqueta", e.TEXTO_TENUE, negrita=True))
+        self.kpis = MDGridLayout(cols=4, spacing=dp(14), adaptive_height=True)
+        self.kpi = {clave: self._kpi() for clave in ("margen", "mejor", "productos", "ingredientes")}
+        self.contenido.add_widget(self.kpis)
+
+        self.contenido.add_widget(e.etiqueta("ALERTAS", "etiqueta", e.TEXTO_TENUE, negrita=True))
+        self.lista_alertas = e.tarjeta(padding=(0, dp(4)))
+        self.contenido.add_widget(self.lista_alertas)
+
+        self.contenido.add_widget(e.etiqueta("ACCESOS RÁPIDOS", "etiqueta", e.TEXTO_TENUE, negrita=True))
+        self.acciones = MDBoxLayout(adaptive_height=True, spacing=dp(10))
+        for texto, al_tocar, tipo in (("Agregar producto", self._nuevo_producto, "primario"),
+                                      ("Calcular un preparado", lambda: self._ir("calcular_costos"), "borde"),
+                                      ("Ver rentabilidad", lambda: self._ir("ingenieria_de_menu"), "borde")):
+            self.acciones.add_widget(e.boton(texto, al_tocar, tipo=tipo, alto=dp(40)))
+        self.contenido.add_widget(self.acciones)
+
         self.contenido.add_widget(e.etiqueta("HERRAMIENTAS", "etiqueta", e.TEXTO_TENUE, negrita=True))
         self.grid = MDGridLayout(cols=3, spacing=dp(14), adaptive_height=True)
         self.tarjetas = []
         for titulo, texto, icono, color, fondo, pantalla in MODULES:
             card = ModuleCard(title=titulo, subtitle=texto, icon=icono, icon_color=get_color_from_hex(color),
                               tile_color=get_color_from_hex(fondo))
-            card.bind(on_release=lambda _w, p=pantalla: setattr(self.manager, "current", p))
+            card.bind(on_release=lambda _w, p=pantalla: self._ir(p))
             card.bind(natural=self._igualar_filas)
             self.grid.add_widget(card)
             self.tarjetas.append(card)
         self.contenido.add_widget(self.grid)
-
-        self.contenido.add_widget(e.etiqueta("RESUMEN", "etiqueta", e.TEXTO_TENUE, negrita=True))
-        self.kpis = MDGridLayout(cols=3, spacing=dp(14), adaptive_height=True)
-        self.kpi = [self._kpi() for _ in range(3)]
-        self.contenido.add_widget(self.kpis)
         self.bind(width=self._acomodar)
 
     def _armar_aviso(self):
         aviso = MDCard(style="outlined", theme_bg_color="Custom", md_bg_color=e.BLANCO, theme_line_color="Custom",
                        line_color=e.BORDE, radius=[dp(12)], orientation="horizontal", padding=(dp(18), dp(16)),
                        spacing=dp(16), size_hint_y=None, height=dp(74), ripple_behavior=True)
-        aviso.bind(on_release=lambda *_: setattr(self.manager, "current", "confirmar_unidades"))
+        aviso.bind(on_release=lambda *_: self._ir("confirmar_unidades"))
         cuadro = MDBoxLayout(size_hint=(None, None), size=(dp(40), dp(40)), md_bg_color=e.AMBAR_FONDO, radius=[dp(10)],
                              pos_hint={"center_y": 0.5})
         cuadro.add_widget(MDIcon(icon="scale-balance", theme_text_color="Custom", text_color=e.AMBAR,
@@ -92,25 +124,47 @@ class HomeScreen(MDScreen):
         return aviso
 
     def _kpi(self):
-        t = e.tarjeta(padding=(dp(18), dp(16)), spacing=dp(4))
+        # como e.tarjeta, pero el alto lo fija _igualar_kpis: las de una misma fila quedan iguales
+        t = MDCard(style="outlined", theme_bg_color="Custom", md_bg_color=e.BLANCO, theme_line_color="Custom",
+                   line_color=e.BORDE, radius=[dp(12)], orientation="vertical", size_hint_y=None, height=dp(60),
+                   padding=(dp(18), dp(16)), spacing=dp(4))
+        t.bind(minimum_height=self._igualar_kpis)
         titulo = e.etiqueta("", "pequeno", e.TEXTO_TENUE)
         valor = e.etiqueta("", "titulo", negrita=True)
         detalle = e.etiqueta("", "pequeno", e.TEXTO, markup=True)
         for w in (titulo, valor, detalle):
             t.add_widget(w)
+        t.add_widget(Widget())  # empuja el contenido hacia arriba cuando la fila es más alta
         self.kpis.add_widget(t)
         return titulo, valor, detalle
 
     def _acomodar(self, *args):
         ancho = self.width
         self.grid.cols = 3 if ancho >= dp(900) else 2 if ancho >= dp(560) else 1
-        self.kpis.cols = 3 if ancho >= dp(900) else 1
+        self.kpis.cols = 4 if ancho >= dp(1100) else 2 if ancho >= dp(330) else 1
+        compacta = ancho < dp(560)
+        self.kpis.spacing = dp(10) if compacta else dp(14)
+        for (clave, (_t, valor, _d)), tarjeta in zip(self.kpi.items(), self.kpis.children[::-1]):
+            tarjeta.padding = (dp(14), dp(12)) if compacta else (dp(18), dp(16))
+            chica = ("Title", "medium") if clave == "mejor" else ("Title", "large")
+            valor.font_style, valor.role = chica if compacta else ("Headline", "small")
+        self.acciones.orientation = "vertical" if ancho < dp(600) else "horizontal"
         angosta = ancho < dp(600)
         self.fila_aviso.orientation = "vertical" if angosta else "horizontal"
         self.lbl_aviso.halign = "left" if angosta else "right"
         relleno = dp(36) if ancho >= dp(760) else dp(16)
         self.contenido.padding = (relleno, dp(28) if relleno > dp(20) else dp(20))
         self._igualar_filas()
+        self._igualar_kpis()
+
+    def _igualar_kpis(self, *args):
+        tarjetas = self.kpis.children[::-1]
+        n = self.kpis.cols or 1
+        for i in range(0, len(tarjetas), n):
+            fila = tarjetas[i:i + n]
+            alto = max(t.minimum_height for t in fila)
+            for t in fila:
+                t.height = alto
 
     def _igualar_filas(self, *args):
         n = self.grid.cols
@@ -121,11 +175,20 @@ class HomeScreen(MDScreen):
                 t.height = alto
 
     def on_pre_enter(self, *args):
+        self.refrescar(forzar=False)
+
+    def refrescar(self, forzar=True):
         usuario = auth.usuario_actual
+        if not forzar and self._dibujada.igual(usuario, self._todas):
+            return
+        if forzar:
+            self._dibujada.igual(usuario, self._todas)
         self.lbl_saludo.text = f"Hola, {usuario}" if usuario else "Hola"
         insumos = storage.get_insumos()
         self._actualizar_aviso(insumos)
-        self._actualizar_resumen(insumos)
+        datos = inicio.panel()
+        self._actualizar_resumen(datos, insumos)
+        self._actualizar_alertas(datos)
 
     def _actualizar_aviso(self, insumos):
         self.slot_aviso.clear_widgets()
@@ -140,28 +203,115 @@ class HomeScreen(MDScreen):
         self.barra_aviso.value = 100 * listos / total
         self.slot_aviso.add_widget(self.aviso)
 
-    def _actualizar_resumen(self, insumos):
-        resumen = escandallo.resumen_platos()
-        (t1, v1, d1), (t2, v2, d2), (t3, v3, d3) = self.kpi
-        t1.text, t2.text, t3.text = "Margen promedio de preparados", "Preparado más rentable", "Ingredientes registrados"
-        if resumen:
-            promedio = sum(r.margen for _, r in resumen) / len(resumen)
+    def _actualizar_resumen(self, datos, insumos):
+        r, stock = datos["rentabilidad"], datos["productos"]
+        (t1, v1, d1), (t2, v2, d2) = self.kpi["margen"], self.kpi["mejor"]
+        (t3, v3, d3), (t4, v4, d4) = self.kpi["productos"], self.kpi["ingredientes"]
+        t1.text, t2.text, t3.text, t4.text = "Margen promedio", "Lo más rentable", "Productos", "Ingredientes registrados"
+
+        if r["total"]:
+            promedio = r["margen_promedio"]
             v1.text, v1.text_color = e.porcentaje(promedio), e.TONO[e.tono_margen(promedio)][1]
-            perdidas = sum(1 for _, r in resumen if r.margen < 0)
-            d1.text = (f"{perdidas} de {len(resumen)} preparados con pérdida." if perdidas else
-                       f"{len(resumen)} preparados registrados.")
-            plato, r = resumen[0]
-            v2.text = e.capitalizar(plato["nombre"])
-            d2.text = f"[color=#15803D][b]{e.porcentaje(r.margen)}[/b][/color] de margen · {e.pesos(r.utilidad)} por venta"
+            n_prod = r["total"] - datos["preparados"]
+            partes = f'{_n(datos["preparados"], "preparado", "preparados")} y {_n(n_prod, "producto", "productos")}'
+            d1.text = (f'[color=#B91C1C][b]{r["con_perdida"]} de {r["total"]}[/b][/color] con pérdida · {partes}'
+                       if r["con_perdida"] else partes)
+            mejor = r["mas_rentable"]
+            v2.text = e.capitalizar(mejor.nombre)
+            clase = "preparado" if mejor.tipo == R.PREPARADO else "producto"
+            d2.text = (f"[color=#15803D][b]{e.porcentaje(mejor.margen)}[/b][/color] de margen · {clase} · "
+                       f"{e.pesos(mejor.utilidad)} por venta")
         else:
-            v1.text, d1.text, v2.text, d2.text = "—", "Aún no hay preparados.", "—", ""
-        v3.text = str(len(insumos))
+            v1.text, v1.text_color, d1.text = "—", e.TITULO, "Aún no hay preparados ni productos."
+            v2.text, d2.text = "—", ""
+
+        if stock is None:
+            v3.text, d3.text = "—", "[color=#B91C1C]No se pudo leer el archivo de productos.[/color]"
+        elif not stock["total"]:
+            v3.text, d3.text = "0", "Agrega lo que compras y revendes."
+        else:
+            v3.text = str(stock["total"])
+            avisos = []
+            if stock["agotados"]:
+                avisos.append(f'{stock["agotados"]} sin stock')
+            if stock["bajo_minimo"]:
+                avisos.append(f'{stock["bajo_minimo"]} bajo el mínimo')
+            d3.text = (f'[color=#B45309][b]{" · ".join(avisos)}[/b][/color]' if avisos else "Stock al día")
+
+        v4.text = str(len(insumos))
         try:
             sin = confirmaciones.resumen(insumos)[confirmaciones.PENDIENTE]
         except confirmaciones.ErrorConfirmacion:
             sin = 0
-        d3.text = f"{sin} con la unidad sin confirmar" if sin else "Todas las unidades confirmadas"
+        d4.text = f"{sin} con la unidad sin confirmar" if sin else "Todas las unidades confirmadas"
+
+    # ---------- alertas ----------
+
+    def _actualizar_alertas(self, datos):
+        caja = self.lista_alertas
+        caja.clear_widgets()
+        filas = []
+        if datos["error_productos"]:
+            filas.append(self._fila_alerta("Archivo", "rojo", "No se pudo leer el archivo de productos",
+                                           datos["error_productos"], lambda: self._ir("productos")))
+        alertas = datos["alertas"]
+        visibles = alertas if self._todas else alertas[:ALERTAS_VISIBLES]
+        for a in visibles:
+            filas.append(self._fila_desde_alerta(a))
+        if not filas:
+            filas.append(e.fila_tabla([e.celda("Todo en orden: sin pérdidas ni productos por reponer.", estilo="cuerpo",
+                                               color=e.TEXTO)]))
+        restantes = len(alertas) - len(visibles)
+        if restantes > 0:
+            filas.append(e.fila_tabla([e.celda(f"Ver {_n(restantes, 'alerta más', 'alertas más')}", estilo="cuerpo",
+                                               color=e.ACENTO, negrita=True)], al_tocar=self._ver_todas))
+        for i, f in enumerate(filas):
+            if i:
+                caja.add_widget(e.separador())
+            caja.add_widget(f)
+        self.filas_alerta = filas
+
+    def _fila_desde_alerta(self, a):
+        texto_tipo, tono = TIPO_ALERTA[a.tipo]
+        i = a.item
+        if a.tipo == inicio.PERDIDA:
+            clase = "Preparado" if i.tipo == R.PREPARADO else "Producto"
+            detalle = f"{clase} · margen {e.porcentaje(i.margen)} · pierdes {e.pesos(-i.utilidad)} por venta"
+        elif a.tipo == inicio.AGOTADO:
+            detalle = "Producto · se acabó; anota el nuevo conteo cuando repongas"
+        else:
+            p = i.origen
+            detalle = f'Producto · quedan {cantidad(p["stock"])}; avisas con {cantidad(p["stock_minimo"])}'
+        return self._fila_alerta(texto_tipo, tono, e.capitalizar(i.nombre), detalle,
+                                 lambda: abrir_item(self.manager, i))
+
+    def _fila_alerta(self, texto_tipo, tono, titulo, detalle, al_tocar):
+        marco = BoxLayout(size_hint=(None, None), size=(dp(92), dp(24)), pos_hint={"center_y": 0.5})
+        pildora = e.pildora(texto_tipo, tono)
+        pildora.pos_hint = {"center_y": 0.5}
+        marco.add_widget(pildora)
+        textos = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(2), pos_hint={"center_y": 0.5})
+        textos.bind(minimum_height=textos.setter("height"))
+        textos.add_widget(e.TextoLigero("Body", "medium", text=titulo, bold=True, size_hint_y=None))
+        textos.add_widget(e.TextoLigero("Body", "small", text=detalle, text_color=e.TEXTO, size_hint_y=None))
+        return e.fila_tabla([marco, textos], al_tocar=al_tocar, alto_min=dp(56))
+
+    def _ver_todas(self):
+        self._todas = True
+        self.refrescar()
+
+    # ---------- navegación ----------
+
+    def _ir(self, pantalla):
+        if self.manager is not None:
+            self.manager.current = pantalla
+
+    def _nuevo_producto(self):
+        self._ir("productos")
+        if self.manager is not None:
+            self.manager.get_screen("productos").abrir_dialogo()
 
     def _cerrar_sesion(self):
+        self._todas = False
         auth.cerrar_sesion()
         self.manager.current = "login"

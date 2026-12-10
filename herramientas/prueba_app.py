@@ -258,6 +258,31 @@ class PruebaApp(main.SmartCostApp):
         prod.dialog.dismiss()
         ing._filtrar("todo")
 
+    def paso_10g_inicio_combinado(self):
+        self.root.ir_a("inicio")
+        ini = self._pantalla("inicio")
+        verificar("Inicio cuenta preparados y productos", "3 preparados y 1 producto" in ini.kpi["margen"][2].text,
+                  ini.kpi["margen"][2].text)
+        verificar("Inicio: stock bajo del producto", ini.kpi["productos"][1].text == "1"
+                  and "1 bajo el mínimo" in ini.kpi["productos"][2].text, ini.kpi["productos"][2].text)
+        textos = [f.children[0].children[-1].text for f in ini.filas_alerta]
+        verificar("alertas: 2 pérdidas y 1 stock bajo", len(ini.filas_alerta) == 3 and textos[-1] == "Coca-Cola 350 ml",
+                  str(textos))
+        self._foto("08_inicio_alertas")
+
+    def paso_10h_inicio_abre_alerta(self):
+        ini = self._pantalla("inicio")
+        ini.filas_alerta[-1].dispatch("on_release")
+        prod = self._pantalla("productos")
+        verificar("tocar la alerta abre el producto", self.root.current == "productos"
+                  and prod.campos["nombre"].text == "Coca-Cola 350 ml")
+        prod.dialog.dismiss()
+        self.root.ir_a("inicio")
+        ini._nuevo_producto()
+        verificar("«Agregar producto» abre la ficha vacía", self.root.current == "productos"
+                  and prod.campos["nombre"].text == "")
+        prod.dialog.dismiss()
+
     def paso_11_cerrar_sesion(self):
         self.root.ir_a("inicio")
         self._pantalla("inicio")._cerrar_sesion()

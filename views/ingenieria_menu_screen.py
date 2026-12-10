@@ -212,12 +212,16 @@ class IngenieriaMenuScreen(MDScreen):
         ], abrir, alto_min=dp(52))
 
     def _abrir(self, item):
-        """Un preparado abre su escandallo; un producto, su ficha en Productos."""
-        if self.manager is None:
-            return
-        if item.tipo == R.PREPARADO:
-            self.manager.get_screen("calcular_costos").seleccionar_plato_externo(item.origen)
-            self.manager.current = "calcular_costos"
-        else:
-            self.manager.current = "productos"
-            self.manager.get_screen("productos").abrir_dialogo(item.origen)
+        abrir_item(self.manager, item)
+
+
+def abrir_item(manager, item):
+    """Un preparado abre su escandallo; un producto, su ficha en Productos (también desde el inicio)."""
+    if manager is None:
+        return
+    if item.tipo == R.PREPARADO:
+        manager.get_screen("calcular_costos").seleccionar_plato_externo(item.origen)
+        manager.current = "calcular_costos"
+    else:
+        manager.current = "productos"
+        manager.get_screen("productos").abrir_dialogo(item.origen)
