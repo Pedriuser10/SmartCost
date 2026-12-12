@@ -7,10 +7,12 @@ el escandallo para los preparados y productos.margen para los productos.
 from kivy.metrics import dp
 from kivy.uix.anchorlayout import AnchorLayout
 from kivymd.uix.boxlayout import MDBoxLayout
+from kivymd.uix.button import MDButton, MDButtonText
 from kivymd.uix.card import MDCard
+from kivymd.uix.dialog import MDDialog, MDDialogButtonContainer, MDDialogContentContainer, MDDialogHeadlineText
 from kivymd.uix.fitimage import FitImage
 from kivymd.uix.gridlayout import MDGridLayout
-from kivymd.uix.label import MDIcon
+from kivymd.uix.label import MDIcon, MDLabel
 from kivymd.uix.screen import MDScreen
 from kivymd.uix.scrollview import MDScrollView
 
@@ -33,13 +35,27 @@ def _icono_centrado(icono):
 DESCRIPCION = ("Lo que vendes, con precio y margen. Toca un preparado para ver su escandallo "
                "o un producto para ver su ficha.")
 DESCRIPCION_LECTOR = "Lo que vendes, con foto, precio y stock."
+
+
+def _acciones(texto_ver, al_ver, al_eliminar):
+    """«Ver …» y, si el rol puede eliminar (propietario o admin), «Eliminar» al lado."""
+    ver = e.boton(texto_ver, al_ver, tipo="borde", alto=dp(36))
+    if not al_eliminar:
+        return ver
+    fila = MDBoxLayout(size_hint_y=None, height=dp(36), spacing=dp(8))
+    fila.add_widget(ver)
+    borrar = e.boton("Eliminar", al_eliminar, tipo="borde", alto=dp(36))
+    borrar._txt.text_color = e.ROJO
+    fila.add_widget(borrar)
+    fila.borrar = borrar
+    return fila
 FILTROS = [("todo", "Todo"), (R.PREPARADO, "Preparados"), (R.PRODUCTO, "Productos")]
 
 
 class DishCard(MDCard):
     """Tarjeta de un preparado. Con costos=False (lector) no muestra margen ni costo y no se abre."""
 
-    def __init__(self, plato, resultado, al_ver, costos=True, **kwargs):
+    def __init__(self, plato, resultado, al_ver, costos=True, al_eliminar=None, **kwargs):
         super().__init__(style="outlined", theme_bg_color="Custom", md_bg_color=e.BLANCO, theme_line_color="Custom",
                          line_color=e.BORDE, radius=[dp(12)], orientation="vertical", size_hint_y=None,
                          height=dp(300), ripple_behavior=costos, **kwargs)
@@ -69,7 +85,9 @@ class DishCard(MDCard):
             nota = "unidades por confirmar" if resultado.avisos else (
                 "margen saludable" if resultado.margen >= 30 else "revisa el precio")
             info.add_widget(e.etiqueta(f"Costo real {e.pesos(resultado.costo)} · {nota}", "pequeno", e.TEXTO))
-            info.add_widget(e.boton("Ver escandallo", lambda: al_ver(plato), tipo="borde", alto=dp(36)))
+            self.acciones = _acciones("Ver escandallo", lambda: al_ver(plato),
+                                      al_eliminar and (lambda: al_eliminar(plato)))
+            info.add_widget(self.acciones)
         else:
             info.add_widget(e.etiqueta("Preparado", "pequeno", e.TEXTO))
         self.add_widget(info)
@@ -84,7 +102,7 @@ class DishCard(MDCard):
 class ProductCard(MDCard):
     """Igual que DishCard, para un producto de reventa: su foto (o un ícono) y su stock."""
 
-    def __init__(self, producto, al_ver, costos=True, edita=True, **kwargs):
+    def __init__(self, producto, al_ver, costos=True, edita=True, al_eliminar=None, **kwargs):
         super().__init__(style="outlined", theme_bg_color="Custom", md_bg_color=e.BLANCO, theme_line_color="Custom",
                          line_color=e.BORDE, radius=[dp(12)], orientation="vertical", size_hint_y=None,
                          height=dp(300), ripple_behavior=edita, **kwargs)
@@ -119,7 +137,9 @@ class ProductCard(MDCard):
         stock = pildora_stock(producto)
         info.add_widget(stock)
         if edita:
-            info.add_widget(e.boton("Ver ficha", lambda: al_ver(producto), tipo="borde", alto=dp(36)))
+            self.acciones = _acciones("Ver ficha", lambda: al_ver(producto),
+                                      al_eliminar and (lambda: al_eliminar(producto)))
+            info.add_widget(self.acciones)
         self.add_widget(info)
         self.info = info
         info.bind(height=self._proporcion)
@@ -197,13 +217,16 @@ class MenuVisualScreen(MDScreen):
         self.lbl_total.text = f"{n} en vitrina"
         rol = auth.rol_actual
         costos, edita = permisos.puede(permisos.VER_COSTOS, rol), permisos.puede(permisos.EDITAR, rol)
+        elimina = permisos.puede(permisos.ELIMINAR, rol)  # el editor modifica, no elimina
         self.lbl_descripcion.text = DESCRIPCION if costos else DESCRIPCION_LECTOR
         if self.filtro != R.PRODUCTO:
             for plato in platos:
-                self.grid.add_widget(DishCard(plato, resumen[plato["id"]], self._ver_detalle, costos))
+                self.grid.add_widget(DishCard(plato, resumen[plato["id"]], self._ver_detalle, costos,
+                                              al_eliminar=self._eliminar_plato if elimina else None))
         if self.filtro != R.PREPARADO:
             for p in prods:
-                self.grid.add_widget(ProductCard(p, self._ver_producto, costos, edita))
+                self.grid.add_widget(ProductCard(p, self._ver_producto, costos, edita,
+                                                 al_eliminar=self._eliminar_producto if elimina else None))
         if not self.grid.children:
             texto = {"todo": "Aún no tienes nada en la vitrina. Crea preparados en Recetas y preparados o agrega productos.",
                      R.PREPARADO: "Aún no tienes preparados. Créalos en Recetas y preparados.",
@@ -213,6 +236,40 @@ class MenuVisualScreen(MDScreen):
     def _filtrar(self, clave):
         self.filtro = clave
         self.refrescar(forzar=False)
+
+    def _confirmar(self, texto, accion):
+        """Pide confirmación; el permiso se vuelve a revisar al borrar, no solo al mostrar el botón."""
+        def aceptar(*_):
+            self.confirmacion.dismiss()
+            try:
+                permisos.exigir(permisos.ELIMINAR, auth.rol_actual)
+                accion()
+            except (productos.ErrorProducto, permisos.SinPermiso) as ex:
+                self.lbl_error.text = str(ex)
+                if not self.lbl_error.parent:
+                    self.contenido.add_widget(self.lbl_error, index=self.contenido.children.index(self.grid) + 1)
+                return
+            self.refrescar()
+
+        self.confirmacion = MDDialog(
+            MDDialogHeadlineText(text="Confirmar"),
+            MDDialogContentContainer(MDLabel(text=texto, adaptive_height=True)),
+            MDDialogButtonContainer(
+                MDButton(MDButtonText(text="CANCELAR"), style="text", on_release=lambda *_: self.confirmacion.dismiss()),
+                MDButton(MDButtonText(text="ELIMINAR"), style="text", on_release=aceptar),
+            ),
+        )
+        self.confirmacion.aceptar = aceptar
+        self.confirmacion.open()
+
+    def _eliminar_plato(self, plato):
+        # mismo borrado y mismo texto que en Recetas y preparados
+        self._confirmar(f"¿Eliminar el preparado '{plato['nombre']}' y su receta?",
+                        lambda: storage.delete_plato(plato["id"]))
+
+    def _eliminar_producto(self, producto):
+        # mismo borrado que en Productos: el historial de compras y ventas se conserva
+        self._confirmar(f"¿Eliminar el producto «{producto['nombre']}»?", lambda: productos.eliminar(producto["id"]))
 
     def _ver_producto(self, producto):
         abrir_item(self.manager, R.Item(R.PRODUCTO, producto["id"], producto["nombre"], 0, 0, 0, 0, producto))

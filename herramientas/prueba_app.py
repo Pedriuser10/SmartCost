@@ -639,6 +639,45 @@ class PruebaApp(main.SmartCostApp):
         verificar("editor: ve Ventas pero no puede vender", self.root.current == "ventas" and ven.btn_vender.disabled
                   and ven.dialog is anterior)
 
+    def paso_10zj_editor_vitrina_sin_eliminar(self):
+        # sesión del editor (10zi)
+        from kivymd.uix.boxlayout import MDBoxLayout
+        self.root.ir_a("menu_visual")
+        menu = self._pantalla("menu_visual")
+        menu.seg_filtro.elegir("todo")
+        tarjetas = [t for t in menu.grid.children if hasattr(t, "acciones")]
+        verificar("editor: la vitrina no muestra «Eliminar»", tarjetas
+                  and not any(isinstance(t.acciones, MDBoxLayout) for t in tarjetas), str(len(tarjetas)))
+
+    def paso_10zk_propietario_vitrina_eliminar(self):
+        self._entrar("chef_prueba", CLAVE)
+        self.root.ir_a("menu_visual")
+        menu = self._pantalla("menu_visual")
+        menu.refrescar()
+        tarjetas = [t for t in menu.grid.children if hasattr(t, "acciones")]
+        verificar("propietario: cada tarjeta de la vitrina tiene «Eliminar»", tarjetas
+                  and all(hasattr(t.acciones, "borrar") for t in tarjetas), str(len(tarjetas)))
+
+    def paso_10zl_vitrina_foto(self):
+        self._foto("22_vitrina_eliminar")
+
+    def paso_10zm_vitrina_elimina(self):
+        from models import productos, storage
+        from views.menu_visual_screen import DishCard, ProductCard
+        menu = self._pantalla("menu_visual")
+        antes = len(storage.get_platos())
+        tarjeta = next(t for t in menu.grid.children if isinstance(t, ProductCard))
+        tarjeta.acciones.borrar.dispatch("on_release")
+        verificar("eliminar pide confirmación antes de borrar", productos.listar() != [] and menu.confirmacion is not None)
+        menu.confirmacion.aceptar()
+        verificar("la vitrina elimina el producto", productos.listar() == []
+                  and not any(isinstance(t, ProductCard) for t in menu.grid.children))
+        plato = next(t for t in menu.grid.children if isinstance(t, DishCard))
+        plato.acciones.borrar.dispatch("on_release")
+        menu.confirmacion.aceptar()
+        verificar("la vitrina elimina el preparado", len(storage.get_platos()) == antes - 1
+                  and menu.lbl_total.text == f"{antes - 1} en vitrina", menu.lbl_total.text)
+
     def paso_11_cerrar_sesion(self):
         self.root.ir_a("inicio")
         self._pantalla("inicio")._cerrar_sesion()
