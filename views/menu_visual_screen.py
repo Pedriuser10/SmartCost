@@ -15,7 +15,7 @@ from kivymd.uix.screen import MDScreen
 from kivymd.uix.scrollview import MDScrollView
 
 from models import miniaturas, productos, storage
-from services import escandallo, rentabilidad as R
+from services import auth, escandallo, permisos, rentabilidad as R
 from views import estado, estilo as e
 from views.ingenieria_menu_screen import abrir_item
 from views.productos_screen import pildora_stock
@@ -30,15 +30,21 @@ def _icono_centrado(icono):
     return caja
 
 
+DESCRIPCION = ("Lo que vendes, con precio y margen. Toca un preparado para ver su escandallo "
+               "o un producto para ver su ficha.")
+DESCRIPCION_LECTOR = "Lo que vendes, con foto, precio y stock."
 FILTROS = [("todo", "Todo"), (R.PREPARADO, "Preparados"), (R.PRODUCTO, "Productos")]
 
 
 class DishCard(MDCard):
-    def __init__(self, plato, resultado, al_ver, **kwargs):
+    """Tarjeta de un preparado. Con costos=False (lector) no muestra margen ni costo y no se abre."""
+
+    def __init__(self, plato, resultado, al_ver, costos=True, **kwargs):
         super().__init__(style="outlined", theme_bg_color="Custom", md_bg_color=e.BLANCO, theme_line_color="Custom",
                          line_color=e.BORDE, radius=[dp(12)], orientation="vertical", size_hint_y=None,
-                         height=dp(300), ripple_behavior=True, **kwargs)
-        self.bind(on_release=lambda *_: al_ver(plato))
+                         height=dp(300), ripple_behavior=costos, **kwargs)
+        if costos:
+            self.bind(on_release=lambda *_: al_ver(plato))
         self.foto = MDBoxLayout(size_hint_y=None, height=dp(160), md_bg_color=e.BORDE_SUAVE, radius=[dp(12), dp(12), 0, 0])
         ruta = storage.ruta_imagen(plato.get("imagen"))
         if ruta:
@@ -53,15 +59,19 @@ class DishCard(MDCard):
                            spacing=dp(8))
         cabeza = MDBoxLayout(adaptive_height=True, spacing=dp(10))
         cabeza.add_widget(e.etiqueta(e.capitalizar(plato["nombre"]), "subtitulo", negrita=True))
-        pill = e.pildora(e.porcentaje(resultado.margen), e.tono_margen(resultado.margen))
-        pill.pos_hint = {"top": 1}
-        cabeza.add_widget(pill)
+        if costos:
+            pill = e.pildora(e.porcentaje(resultado.margen), e.tono_margen(resultado.margen))
+            pill.pos_hint = {"top": 1}
+            cabeza.add_widget(pill)
         info.add_widget(cabeza)
         info.add_widget(e.etiqueta(e.pesos(plato["precio_venta"]), "titulo", negrita=True))
-        nota = "unidades por confirmar" if resultado.avisos else (
-            "margen saludable" if resultado.margen >= 30 else "revisa el precio")
-        info.add_widget(e.etiqueta(f"Costo real {e.pesos(resultado.costo)} · {nota}", "pequeno", e.TEXTO))
-        info.add_widget(e.boton("Ver escandallo", lambda: al_ver(plato), tipo="borde", alto=dp(36)))
+        if costos:
+            nota = "unidades por confirmar" if resultado.avisos else (
+                "margen saludable" if resultado.margen >= 30 else "revisa el precio")
+            info.add_widget(e.etiqueta(f"Costo real {e.pesos(resultado.costo)} · {nota}", "pequeno", e.TEXTO))
+            info.add_widget(e.boton("Ver escandallo", lambda: al_ver(plato), tipo="borde", alto=dp(36)))
+        else:
+            info.add_widget(e.etiqueta("Preparado", "pequeno", e.TEXTO))
         self.add_widget(info)
         self.info = info
         info.bind(height=self._proporcion)
@@ -74,11 +84,12 @@ class DishCard(MDCard):
 class ProductCard(MDCard):
     """Igual que DishCard, para un producto de reventa: ícono en vez de foto y su stock."""
 
-    def __init__(self, producto, al_ver, **kwargs):
+    def __init__(self, producto, al_ver, costos=True, edita=True, **kwargs):
         super().__init__(style="outlined", theme_bg_color="Custom", md_bg_color=e.BLANCO, theme_line_color="Custom",
                          line_color=e.BORDE, radius=[dp(12)], orientation="vertical", size_hint_y=None,
-                         height=dp(300), ripple_behavior=True, **kwargs)
-        self.bind(on_release=lambda *_: al_ver(producto))
+                         height=dp(300), ripple_behavior=edita, **kwargs)
+        if edita:
+            self.bind(on_release=lambda *_: al_ver(producto))
         self.foto = MDBoxLayout(size_hint_y=None, height=dp(160), md_bg_color=e.BORDE_SUAVE, radius=[dp(12), dp(12), 0, 0])
         self.foto.add_widget(_icono_centrado("package-variant-closed"))
         self.add_widget(self.foto)
@@ -89,16 +100,21 @@ class ProductCard(MDCard):
                            spacing=dp(8))
         cabeza = MDBoxLayout(adaptive_height=True, spacing=dp(10))
         cabeza.add_widget(e.etiqueta(producto["nombre"], "subtitulo", negrita=True))
-        pill = e.pildora(e.porcentaje(margen), e.tono_margen(margen))
-        pill.pos_hint = {"top": 1}
-        cabeza.add_widget(pill)
+        if costos:
+            pill = e.pildora(e.porcentaje(margen), e.tono_margen(margen))
+            pill.pos_hint = {"top": 1}
+            cabeza.add_widget(pill)
         info.add_widget(cabeza)
         info.add_widget(e.etiqueta(e.pesos(producto["precio_venta"]), "titulo", negrita=True))
-        nota = "margen saludable" if margen >= 30 else "revisa el precio"
-        info.add_widget(e.etiqueta(f"Producto · compra {e.pesos(producto['costo'])} · {nota}", "pequeno", e.TEXTO))
+        if costos:
+            nota = "margen saludable" if margen >= 30 else "revisa el precio"
+            info.add_widget(e.etiqueta(f"Producto · compra {e.pesos(producto['costo'])} · {nota}", "pequeno", e.TEXTO))
+        else:
+            info.add_widget(e.etiqueta("Producto", "pequeno", e.TEXTO))
         stock = pildora_stock(producto)
         info.add_widget(stock)
-        info.add_widget(e.boton("Ver ficha", lambda: al_ver(producto), tipo="borde", alto=dp(36)))
+        if edita:
+            info.add_widget(e.boton("Ver ficha", lambda: al_ver(producto), tipo="borde", alto=dp(36)))
         self.add_widget(info)
         self.info = info
         info.bind(height=self._proporcion)
@@ -118,8 +134,8 @@ class MenuVisualScreen(MDScreen):
         textos = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(4))
         textos.add_widget(e.etiqueta("Inicio / Vitrina", "pequeno", e.TEXTO_TENUE))
         textos.add_widget(e.etiqueta("Vitrina", "titulo", negrita=True))
-        textos.add_widget(e.etiqueta("Lo que vendes, con precio y margen. Toca un preparado para ver su escandallo "
-                                     "o un producto para ver su ficha.", "cuerpo", e.TEXTO))
+        self.lbl_descripcion = e.etiqueta(DESCRIPCION, "cuerpo", e.TEXTO)
+        textos.add_widget(self.lbl_descripcion)
         cabecera.add_widget(textos)
         self.lbl_total = e.etiqueta("", "cuerpo", e.TEXTO, halign="right", pos_hint={"center_y": 0.3})
         self.lbl_total.size_hint_x, self.lbl_total.width = None, dp(100)
@@ -174,12 +190,15 @@ class MenuVisualScreen(MDScreen):
             e.set_texto_boton(self.seg_filtro.botones[clave], f"{texto} ({cuentas[clave]})")
         n = cuentas[self.filtro]
         self.lbl_total.text = f"{n} en vitrina"
+        rol = auth.rol_actual
+        costos, edita = permisos.puede(permisos.VER_COSTOS, rol), permisos.puede(permisos.EDITAR, rol)
+        self.lbl_descripcion.text = DESCRIPCION if costos else DESCRIPCION_LECTOR
         if self.filtro != R.PRODUCTO:
             for plato in platos:
-                self.grid.add_widget(DishCard(plato, resumen[plato["id"]], self._ver_detalle))
+                self.grid.add_widget(DishCard(plato, resumen[plato["id"]], self._ver_detalle, costos))
         if self.filtro != R.PREPARADO:
             for p in prods:
-                self.grid.add_widget(ProductCard(p, self._ver_producto))
+                self.grid.add_widget(ProductCard(p, self._ver_producto, costos, edita))
         if not self.grid.children:
             texto = {"todo": "Aún no tienes nada en la vitrina. Crea preparados en Recetas y preparados o agrega productos.",
                      R.PREPARADO: "Aún no tienes preparados. Créalos en Recetas y preparados.",

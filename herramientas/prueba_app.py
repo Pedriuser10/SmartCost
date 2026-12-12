@@ -52,6 +52,15 @@ class PruebaApp(main.SmartCostApp):
     def user_data_dir(self):
         return DATOS
 
+    def build(self):
+        raiz = super().build()
+        # La app copia data/usuarios.json (cuentas reales del PC) a la carpeta temporal: se borra
+        # esa copia para empezar sin cuentas (la primera que se crea es la del propietario)
+        copia = os.path.join(DATOS, "datos", "usuarios.json")
+        if os.path.exists(copia):
+            os.remove(copia)
+        return raiz
+
     def on_start(self):
         self.pasos = [getattr(self, n) for n in sorted(dir(self)) if n.startswith("paso_")]
         Clock.schedule_once(lambda dt: self._correr(0), 1.5)
@@ -362,6 +371,84 @@ class PruebaApp(main.SmartCostApp):
         ini = self._pantalla("inicio")
         ini.kpis.children[0].dispatch("on_release")
         verificar("tocar Pérdidas del mes abre Mermas", self.root.current == "mermas")
+
+    def _entrar(self, nombre, clave, nueva=None):
+        """Cierra la sesión actual y entra; si la clave es temporal, la cambia por `nueva`."""
+        self.root.ir_a("inicio")
+        self._pantalla("inicio")._cerrar_sesion()
+        login = self._pantalla("login")
+        login.usuario_field.text, login.password_field.text = nombre, clave
+        login._enviar()
+        if nueva:
+            login.campo_nueva.text = login.campo_repetir.text = nueva
+            login._guardar_clave_nueva()
+
+    def paso_10p_usuarios_panel(self):
+        from services import permisos
+        self.root.ir_a("usuarios")
+        usu = self._pantalla("usuarios")
+        verificar("el propietario entra a Usuarios", self.root.current == "usuarios"
+                  and self.root.sm.current_screen.name == "usuarios", self.root.sm.current_screen.name)
+        verificar("chef_prueba quedó como propietario", usu.usuarios[0]["rol"] == permisos.PROPIETARIO)
+        usu.abrir_crear()
+        usu.campo_nombre.text, usu.campo_temporal.text = "cajero", "Temporal#2026"
+        usu.botones_rol[permisos.LECTOR].dispatch("on_release")
+        usu._crear()
+        usu.abrir_crear()
+        usu.campo_nombre.text, usu.campo_temporal.text = "cocinero", "Temporal#2026"
+        usu.botones_rol[permisos.EDITOR].dispatch("on_release")
+        usu._crear()
+        verificar("crear usuarios desde el panel", [u["rol"] for u in usu.usuarios] ==
+                  [permisos.LECTOR, permisos.PROPIETARIO, permisos.EDITOR], str(usu.usuarios))
+
+    def paso_10pa_usuarios_foto(self):
+        # en un paso aparte: crear cuentas calcula hashes de contraseña (lento a propósito) y
+        # la captura anterior salía con el cuadro viejo
+        self._foto("13_usuarios")
+
+    def paso_10q_lector_cambia_clave(self):
+        from services import auth
+        self._entrar("cajero", "Temporal#2026", nueva="Caja#Segura9")
+        verificar("la clave temporal se cambia al entrar", self.root.current == "inicio"
+                  and auth.rol_actual == "lector" and not auth.debe_cambiar_clave)
+        verificar("«Crear cuenta» ya no aparece", self._pantalla("login").pestana_crear.parent is None)
+
+    def paso_10r_lector_inicio(self):
+        ini = self._pantalla("inicio")
+        barra = self.root.barra
+        verificar("lector: Inicio sin costos ni accesos rápidos", len(ini.kpis.children) == 1
+                  and not ini.slot_acciones.children and all("Pérdida" not in str(f.children) for f in ini.filas_alerta))
+        visibles = {i.pantalla for i in barra.lista.children if hasattr(i, "pantalla")}
+        verificar("lector: la barra solo muestra lo permitido", visibles == {"inicio", "productos", "menu_visual",
+                                                                              "acerca_de"}, str(visibles))
+        self.root.ir_a("calcular_costos")
+        dibujada = self.root.sm.current_screen.name
+        verificar("lector: no puede abrir Calcular costos (ni se dibuja)", self.root.current == "inicio"
+                  and dibujada == "inicio", f"{self.root.current} / dibujada: {dibujada}")
+        self._foto("14_lector_inicio")
+
+    def paso_10s_lector_productos(self):
+        self.root.ir_a("productos")
+        prod = self._pantalla("productos")
+        verificar("lector: Productos sin costos ni botón agregar", not prod._costos and prod.btn_agregar.opacity == 0
+                  and prod.btn_agregar.disabled)
+        prod.abrir_dialogo(None)
+        verificar("lector: no abre la ficha para editar", prod.dialog is None or not prod.dialog.parent)
+        self._foto("15_lector_productos")
+
+    def paso_10t_editor_no_elimina(self):
+        from kivymd.uix.button import MDButtonText
+        self._entrar("cocinero", "Temporal#2026", nueva="Cocina#2026x")
+        self.root.ir_a("mermas")
+        mer = self._pantalla("mermas")
+        verificar("editor: entra a Mermas", self.root.current == "mermas")
+        mer.filas[0].dispatch("on_release")
+        textos = [w.text for w in mer.dialog.walk() if isinstance(w, MDButtonText)]
+        verificar("editor: corrige mermas pero sin «Eliminar»", "GUARDAR" in textos and "ELIMINAR" not in textos,
+                  str(textos))
+        mer.dialog.dismiss()
+        self.root.ir_a("usuarios")
+        verificar("editor: no entra a Usuarios", self.root.current != "usuarios", self.root.current)
 
     def paso_11_cerrar_sesion(self):
         self.root.ir_a("inicio")

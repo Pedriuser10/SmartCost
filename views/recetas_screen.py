@@ -24,6 +24,7 @@ from kivy.clock import Clock
 from kivy.uix.textinput import TextInput
 from kivy.uix.widget import Widget
 from services.analytics_service import registrar_evento
+from services import auth, permisos
 
 EXTENSIONES_FOTO = (".png", ".jpg", ".jpeg", ".webp")
 
@@ -296,7 +297,7 @@ class RecetasScreen(MDScreen):
                 on_release=lambda x: self._guardar_insumo()
             )
         ]
-        if insumo:
+        if insumo and permisos.puede(permisos.ELIMINAR, auth.rol_actual):
             botones.insert(0, MDButton(
                 MDButtonText(text="ELIMINAR", size_hint_y=None, height=dp(48)), style="text", size_hint_y=None, height=dp(48),
                 on_release=lambda x: self._confirmar(
@@ -342,7 +343,18 @@ class RecetasScreen(MDScreen):
         )
         confirmacion.open()
 
+    def _permite(self, accion):
+        """Control al guardar o eliminar, además de ocultar los botones."""
+        try:
+            permisos.exigir(accion, auth.rol_actual)
+            return True
+        except permisos.SinPermiso as ex:
+            self._avisar(str(ex))
+            return False
+
     def _guardar_insumo(self):
+        if not self._permite(permisos.EDITAR):
+            return
         nombre = self.nombre_field.text.strip()
         unidad = self.unidad_field.text.strip()
         if not nombre or not unidad:
@@ -365,6 +377,8 @@ class RecetasScreen(MDScreen):
         self.refrescar()
 
     def _eliminar_insumo(self, insumo_id):
+        if not self._permite(permisos.ELIMINAR):
+            return
         storage.delete_insumo(insumo_id)
         self.dialog.dismiss()
         self.refrescar()
@@ -408,13 +422,15 @@ class RecetasScreen(MDScreen):
                 MDButtonText(text="INSUMOS", size_hint_y=None, height=dp(48)), style="text", size_hint_y=None, height=dp(48),
                 on_release=lambda x: self._abrir_gestion_insumos(plato)
             ))
-            acciones.add_widget(MDButton(
-                MDButtonText(text="ELIMINAR", size_hint_y=None, height=dp(48)), style="text", size_hint_y=None, height=dp(48),
-                on_release=lambda x: self._confirmar(
-                    f"¿Eliminar el preparado '{plato['nombre']}' y su receta?",
-                    lambda: self._eliminar_plato(plato["id"]),
-                ),
-            ))
+            if permisos.puede(permisos.ELIMINAR, auth.rol_actual):  # el editor modifica, no elimina
+                acciones.add_widget(MDButton(
+                    MDButtonText(text="ELIMINAR", size_hint_y=None, height=dp(48)), style="text", size_hint_y=None,
+                    height=dp(48),
+                    on_release=lambda x: self._confirmar(
+                        f"¿Eliminar el preparado '{plato['nombre']}' y su receta?",
+                        lambda: self._eliminar_plato(plato["id"]),
+                    ),
+                ))
             content.add_widget(acciones)
             content.height += dp(58)
 
@@ -426,6 +442,8 @@ class RecetasScreen(MDScreen):
         self.dialog.open()
 
     def _guardar_plato(self):
+        if not self._permite(permisos.EDITAR):
+            return
         nombre = self.nombre_field.text.strip()
         if not nombre:
             self._avisar("Escribe el nombre del preparado.")
@@ -533,6 +551,8 @@ class RecetasScreen(MDScreen):
         self._mostrar_foto(destino)
 
     def _eliminar_plato(self, plato_id):
+        if not self._permite(permisos.ELIMINAR):
+            return
         storage.delete_plato(plato_id)
         self.dialog.dismiss()
         self.refrescar()
@@ -626,6 +646,8 @@ class RecetasScreen(MDScreen):
         self.estado_label.text = f"Cantidad en {insumo['unidad']}"
 
     def _agregar_insumo_a_receta(self):
+        if not self._permite(permisos.EDITAR):
+            return
         if not self._insumo_seleccionado:
             self.estado_label.text_color = (0.9, 0.3, 0.3, 1)
             self.estado_label.text = "Toca 'Elegir ingrediente' y selecciona uno."
@@ -650,5 +672,7 @@ class RecetasScreen(MDScreen):
         self._refrescar_lista_insumos_receta()
 
     def _quitar_insumo(self, rel_id):
+        if not self._permite(permisos.EDITAR):
+            return
         storage.quitar_insumo_de_plato(rel_id)
         self._refrescar_lista_insumos_receta()

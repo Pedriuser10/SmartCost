@@ -7,6 +7,12 @@ Medidas de seguridad:
 - Mensaje genérico: no revela si falló el usuario o la contraseña.
 - Bloqueo temporal tras varios intentos fallidos (frena la fuerza bruta).
 - El hash se actualiza solo si algún día se suben las iteraciones.
+
+Roles (2026-12-12, services/permisos.py): cada cuenta tiene un rol. Las cuentas que ya
+existían no tenían: la primera que inicia sesión queda como propietario y las demás como
+lector, hasta que el propietario les asigne otro. «Crear cuenta» solo sirve si no hay
+ninguna cuenta (esa primera queda como propietario); después las crea el propietario o un
+administrador con una contraseña temporal que hay que cambiar al entrar.
 """
 import hashlib
 import hmac
@@ -15,6 +21,8 @@ import re
 import time
 
 from models import usuarios
+from services import permisos
+from services.permisos import LECTOR, PROPIETARIO, ROLES
 
 MIN_USUARIO = 3
 MAX_USUARIO = 20
@@ -32,8 +40,10 @@ _COMUNES = {
     "smartcost", "smartcost1", "smartcost123",
 }
 
-# Usuario con sesión iniciada (None si nadie ha entrado)
+# Usuario con sesión iniciada (None si nadie ha entrado), su rol y si debe cambiar la clave
 usuario_actual = None
+rol_actual = None
+debe_cambiar_clave = False
 
 
 def _hash(password, salt_bytes, iteraciones):
@@ -82,11 +92,16 @@ def registrar(nombre, password, confirmacion):
         return False, msg
     if password != confirmacion:
         return False, "Las contraseñas no coinciden."
-    if usuarios.get_usuario(nombre):
-        return False, "Ese usuario ya existe."
+    if usuarios.hay_usuarios():
+        return False, "Las cuentas nuevas las crea el propietario o un administrador desde Usuarios."
     salt = os.urandom(16)
-    usuarios.add_usuario(nombre, salt.hex(), _hash(password, salt, ITERACIONES), ITERACIONES)
-    return True, "Cuenta creada. Ya puedes iniciar sesión."
+    usuarios.add_usuario(nombre, salt.hex(), _hash(password, salt, ITERACIONES), ITERACIONES, rol=PROPIETARIO)
+    return True, "Cuenta creada como propietario. Ya puedes iniciar sesión."
+
+
+def registro_abierto():
+    """«Crear cuenta» solo se ofrece mientras no exista ninguna cuenta."""
+    return not usuarios.hay_usuarios()
 
 
 def iniciar_sesion(nombre, password):
@@ -119,16 +134,157 @@ def iniciar_sesion(nombre, password):
         restantes = MAX_INTENTOS - intentos
         return False, f"Usuario o contraseña incorrectos. Te quedan {restantes} intento(s)."
 
+    if datos.get("activo", True) is False:
+        usuarios.actualizar_usuario(nombre, intentos_fallidos=0)
+        return False, "Esta cuenta está desactivada. Pide al propietario que la active."
+
     # Login correcto: se reinician los contadores y se sube el hash si quedó con menos iteraciones
     cambios = {"intentos_fallidos": 0, "bloqueado_hasta": 0}
     if iteraciones < ITERACIONES:
         salt = os.urandom(16)
         cambios.update(salt=salt.hex(), hash=_hash(password, salt, ITERACIONES), iteraciones=ITERACIONES)
+    rol = datos.get("rol")
+    if rol not in ROLES:  # cuenta anterior a los roles
+        rol = LECTOR if usuarios.hay_rol(PROPIETARIO) else PROPIETARIO
+        cambios["rol"] = rol
     usuarios.actualizar_usuario(nombre, **cambios)
-    usuario_actual = datos["nombre"]
+    global rol_actual, debe_cambiar_clave
+    usuario_actual, rol_actual = datos["nombre"], rol
+    debe_cambiar_clave = bool(datos.get("debe_cambiar_clave"))
     return True, f"Bienvenido, {usuario_actual}."
 
 
 def cerrar_sesion():
-    global usuario_actual
-    usuario_actual = None
+    global usuario_actual, rol_actual, debe_cambiar_clave
+    usuario_actual, rol_actual, debe_cambiar_clave = None, None, False
+
+
+# ---------- cuenta propia ----------
+
+def cambiar_clave(actual, nueva, confirmacion):
+    """Cambia la contraseña del usuario con sesión iniciada. Devuelve (ok, mensaje)."""
+    global debe_cambiar_clave
+    if not usuario_actual:
+        return False, "No hay una sesión iniciada."
+    datos = usuarios.get_usuario(usuario_actual)
+    if not datos or not hmac.compare_digest(
+            datos["hash"], _hash(actual, bytes.fromhex(datos["salt"]), datos.get("iteraciones", 200_000))):
+        return False, "La contraseña actual no es correcta."
+    ok, msg = validar_password(nueva, usuario_actual)
+    if not ok:
+        return False, msg
+    if nueva != confirmacion:
+        return False, "Las contraseñas no coinciden."
+    if nueva == actual:
+        return False, "La contraseña nueva debe ser distinta de la actual."
+    salt = os.urandom(16)
+    usuarios.actualizar_usuario(usuario_actual, salt=salt.hex(), hash=_hash(nueva, salt, ITERACIONES),
+                                iteraciones=ITERACIONES, debe_cambiar_clave=False)
+    debe_cambiar_clave = False
+    return True, "Contraseña actualizada."
+
+
+# ---------- gestión de usuarios (propietario y administrador) ----------
+
+def listar_usuarios():
+    """Datos para el panel de Usuarios, sin hash ni sal."""
+    campos = ("nombre", "rol", "activo", "debe_cambiar_clave", "fecha_creacion")
+    return [{c: u.get(c) for c in campos} | {"activo": u.get("activo", True) is not False}
+            for u in usuarios.listar()]
+
+
+def _objetivo(nombre):
+    """Valida que el usuario actual puede gestionar a `nombre`. Devuelve (datos, mensaje_error)."""
+    if not permisos.puede(permisos.GESTIONAR_USUARIOS, rol_actual):
+        return None, "Solo el propietario o un administrador gestionan usuarios."
+    datos = usuarios.get_usuario(nombre or "")
+    if not datos:
+        return None, "Ese usuario ya no existe."
+    if datos["nombre"].lower() == (usuario_actual or "").lower():
+        return None, "No puedes cambiar tu propia cuenta desde aquí."
+    if not permisos.puede_gestionar(rol_actual, datos.get("rol") or LECTOR):
+        return None, f"Tu rol no permite gestionar a un {permisos.NOMBRES.get(datos.get('rol'), 'usuario').lower()}."
+    return datos, ""
+
+
+def crear_usuario(nombre, password_temporal, rol):
+    """Crea una cuenta con contraseña temporal (se cambia al entrar). Devuelve (ok, mensaje)."""
+    if not permisos.puede(permisos.GESTIONAR_USUARIOS, rol_actual):
+        return False, "Solo el propietario o un administrador gestionan usuarios."
+    if rol not in permisos.roles_que_asigna(rol_actual):
+        return False, "Tu rol no puede crear usuarios con ese rol."
+    nombre = (nombre or "").strip()
+    ok, msg = validar_usuario(nombre)
+    if not ok:
+        return False, msg
+    ok, msg = validar_password(password_temporal, nombre)
+    if not ok:
+        return False, msg
+    if usuarios.get_usuario(nombre):
+        return False, "Ese usuario ya existe."
+    salt = os.urandom(16)
+    usuarios.add_usuario(nombre, salt.hex(), _hash(password_temporal, salt, ITERACIONES), ITERACIONES,
+                         rol=rol, debe_cambiar_clave=True)
+    return True, f"Cuenta «{nombre}» creada como {permisos.NOMBRES[rol].lower()}. Deberá cambiar la contraseña al entrar."
+
+
+def cambiar_rol(nombre, rol_nuevo):
+    datos, error = _objetivo(nombre)
+    if error:
+        return False, error
+    if rol_nuevo not in permisos.roles_que_asigna(rol_actual):
+        return False, "Tu rol no puede asignar ese rol."
+    usuarios.actualizar_usuario(datos["nombre"], rol=rol_nuevo)
+    return True, f"«{datos['nombre']}» ahora es {permisos.NOMBRES[rol_nuevo].lower()}."
+
+
+def activar(nombre, activo):
+    datos, error = _objetivo(nombre)
+    if error:
+        return False, error
+    usuarios.actualizar_usuario(datos["nombre"], activo=bool(activo))
+    return True, f"«{datos['nombre']}» {'activada' if activo else 'desactivada'}."
+
+
+def quitar_usuario(nombre):
+    datos, error = _objetivo(nombre)
+    if error:
+        return False, error
+    usuarios.eliminar_usuario(datos["nombre"])
+    return True, f"Cuenta «{datos['nombre']}» eliminada."
+
+
+def restablecer_clave(nombre, password_temporal):
+    """Para quien olvidó su contraseña: se le pone una temporal que deberá cambiar."""
+    datos, error = _objetivo(nombre)
+    if error:
+        return False, error
+    ok, msg = validar_password(password_temporal, datos["nombre"])
+    if not ok:
+        return False, msg
+    salt = os.urandom(16)
+    usuarios.actualizar_usuario(datos["nombre"], salt=salt.hex(), hash=_hash(password_temporal, salt, ITERACIONES),
+                                iteraciones=ITERACIONES, debe_cambiar_clave=True, intentos_fallidos=0,
+                                bloqueado_hasta=0)
+    return True, f"Contraseña temporal puesta a «{datos['nombre']}». Deberá cambiarla al entrar."
+
+
+def transferir_propiedad(nombre, password_propia):
+    """El propietario cede la propiedad a otra cuenta activa y pasa a administrador.
+    Exige su propia contraseña: es un procedimiento explícito (D1)."""
+    global rol_actual
+    if rol_actual != PROPIETARIO:
+        return False, "Solo el propietario puede traspasar la propiedad."
+    datos = usuarios.get_usuario(nombre or "")
+    if not datos or datos["nombre"].lower() == (usuario_actual or "").lower():
+        return False, "Elige otra cuenta."
+    if datos.get("activo", True) is False:
+        return False, "Esa cuenta está desactivada."
+    propio = usuarios.get_usuario(usuario_actual)
+    if not hmac.compare_digest(propio["hash"], _hash(password_propia, bytes.fromhex(propio["salt"]),
+                                                     propio.get("iteraciones", 200_000))):
+        return False, "Tu contraseña no es correcta."
+    usuarios.actualizar_usuario(datos["nombre"], rol=PROPIETARIO)
+    usuarios.actualizar_usuario(usuario_actual, rol=permisos.ADMINISTRADOR)
+    rol_actual = permisos.ADMINISTRADOR
+    return True, f"«{datos['nombre']}» es ahora el propietario. Tú quedas como administrador."

@@ -1,5 +1,5 @@
 from kivymd.app import MDApp
-from kivy.uix.screenmanager import ScreenManager, SlideTransition
+from kivy.uix.screenmanager import SlideTransition
 from views.login_screen import LoginScreen
 from views.home_screen import HomeScreen 
 from views.module_screen import ModuleScreen
@@ -7,11 +7,12 @@ from views.cost_calculator_screen import CostCalculatorScreen
 from views.recetas_screen import RecetasScreen
 from views.productos_screen import ProductosScreen
 from views.mermas_screen import MermasScreen
+from views.usuarios_screen import UsuariosScreen
 from views.ingenieria_menu_screen import IngenieriaMenuScreen
 from views.menu_visual_screen import MenuVisualScreen
 from views.plantillas_screen import PlantillasScreen
 from views.unidades_screen import ConfirmarInsumoScreen, UnidadesScreen
-from views.barra_lateral import Contenedor
+from views.barra_lateral import Contenedor, GestorPantallas
 from kivy.core.window import Window
 from kivy.metrics import dp
 from kivy.uix.modalview import ModalView
@@ -77,9 +78,9 @@ class SmartCostApp(MDApp):
         Window.softinput_mode = "below_target"
         Window.bind(on_keyboard=self._tecla)
 
-        sm = ScreenManager(transition=SlideTransition(duration=0.18))  # por defecto 0.4 s
+        sm = GestorPantallas(transition=SlideTransition(duration=0.18))  # por defecto 0.4 s
         pantallas = [LoginScreen, HomeScreen, CostCalculatorScreen, RecetasScreen, IngenieriaMenuScreen, MenuVisualScreen, PlantillasScreen,
-                     UnidadesScreen, ConfirmarInsumoScreen, ProductosScreen, MermasScreen]
+                     UnidadesScreen, ConfirmarInsumoScreen, ProductosScreen, MermasScreen, UsuariosScreen]
 
    
         for pantalla in pantallas:

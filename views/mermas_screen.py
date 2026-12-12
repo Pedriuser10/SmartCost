@@ -20,7 +20,7 @@ from kivymd.uix.textfield import MDTextField, MDTextFieldHintText
 
 from models import mermas as M
 from models import productos
-from services import perdidas
+from services import auth, perdidas, permisos
 from views import estado, estilo as e
 
 ANCHO_TABLA_COMPLETA = dp(900)
@@ -277,7 +277,7 @@ class MermasScreen(MDScreen):
 
         botones = [MDButton(MDButtonText(text="CANCELAR"), style="text", on_release=lambda *_: self.dialog.dismiss()),
                    MDButton(MDButtonText(text="GUARDAR"), style="text", on_release=lambda *_: self._guardar())]
-        if registro:
+        if registro and permisos.puede(permisos.ELIMINAR, auth.rol_actual):  # el editor registra, no elimina
             botones.insert(0, MDButton(MDButtonText(text="ELIMINAR"), style="text",
                                        on_release=lambda *_: self._confirmar_eliminar(registro)))
         self.dialog = MDDialog(
@@ -369,6 +369,7 @@ class MermasScreen(MDScreen):
     def _guardar(self):
         c = self.campos
         try:
+            permisos.exigir(permisos.EDITAR, auth.rol_actual)
             if self._editando:
                 M.actualizar(self._editando["id"], c["cantidad"].text, self._motivo, c["fecha"].text, c["nota"].text)
             else:
@@ -376,7 +377,7 @@ class MermasScreen(MDScreen):
                     raise M.ErrorMerma("Elige qué se perdió.")
                 perdidas.registrar(self._tipo, self._elegida.id, c["cantidad"].text, self._motivo, c["fecha"].text,
                                    c["nota"].text)
-        except M.ErrorMerma as ex:
+        except (M.ErrorMerma, permisos.SinPermiso) as ex:
             self.lbl_error.text = str(ex)
             return
         self.dialog.dismiss()
@@ -386,8 +387,9 @@ class MermasScreen(MDScreen):
         def aceptar(*_):
             confirmacion.dismiss()
             try:
+                permisos.exigir(permisos.ELIMINAR, auth.rol_actual)
                 M.eliminar(r["id"])
-            except M.ErrorMerma as ex:
+            except (M.ErrorMerma, permisos.SinPermiso) as ex:
                 self.lbl_error.text = str(ex)
                 return
             self.dialog.dismiss()

@@ -15,7 +15,7 @@ from kivymd.uix.screen import MDScreen
 from kivymd.uix.scrollview import MDScrollView
 
 from models import confirmaciones, mermas, storage
-from services import auth, inicio, perdidas, rentabilidad as R
+from services import auth, inicio, perdidas, permisos, rentabilidad as R
 from views import estilo as e
 from views.estado import Recordar
 from views.ingenieria_menu_screen import abrir_item
@@ -29,6 +29,7 @@ MODULES = [
     ("Rentabilidad", "Márgenes y sugerencias", "chart-bar", "#1D4ED8", "#EFF6FF", "ingenieria_de_menu"),
     ("Recetas y preparados", "Preparados e ingredientes", "book-open-variant", "#C2410C", "#FFF7ED", "mis_recetas"),
     ("Plantillas", "Preparados base para empezar rápido", "file-document-outline", "#6D28D9", "#F5F3FF", "mis_plantillas"),
+    ("Usuarios", "Cuentas y permisos", "account-group-outline", "#0F766E", "#F0FDFA", "usuarios"),
     ("Acerca de", "La app y soporte", "information-outline", "#52525B", "#F4F4F5", "acerca_de"),
 ]
 
@@ -49,6 +50,7 @@ class HomeScreen(MDScreen):
         super().__init__(name="inicio", md_bg_color=e.FONDO, **kwargs)
         self._dibujada = Recordar()
         self._todas = False
+        self._costos = self._edita = True  # se ajustan al rol en refrescar()
         scroll = MDScrollView(do_scroll_x=False)
         self.contenido = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(22), padding=(dp(36), dp(28)))
         scroll.add_widget(self.contenido)
@@ -71,8 +73,11 @@ class HomeScreen(MDScreen):
 
         self.contenido.add_widget(e.etiqueta("RESUMEN", "etiqueta", e.TEXTO_TENUE, negrita=True))
         self.kpis = MDGridLayout(cols=4, spacing=dp(14), adaptive_height=True)
-        self.kpi = {clave: self._kpi() for clave in ("margen", "mejor", "productos", "ingredientes", "perdidas")}
-        tarjeta_perdidas = self.kpis.children[0]  # la última agregada
+        self.kpi, self._tarjeta_kpi = {}, {}
+        for clave in ("margen", "mejor", "productos", "ingredientes", "perdidas"):
+            self.kpi[clave] = self._kpi()
+            self._tarjeta_kpi[clave] = self.kpis.children[0]  # la recién agregada
+        tarjeta_perdidas = self._tarjeta_kpi["perdidas"]
         tarjeta_perdidas.ripple_behavior = True
         tarjeta_perdidas.bind(on_release=lambda *_: self._ir("mermas"))
         self.contenido.add_widget(self.kpis)
@@ -81,13 +86,15 @@ class HomeScreen(MDScreen):
         self.lista_alertas = e.tarjeta(padding=(0, dp(4)))
         self.contenido.add_widget(self.lista_alertas)
 
-        self.contenido.add_widget(e.etiqueta("ACCESOS RÁPIDOS", "etiqueta", e.TEXTO_TENUE, negrita=True))
+        self.slot_acciones = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(22))
+        self.contenido.add_widget(self.slot_acciones)
+        self._bloque_acciones = [e.etiqueta("ACCESOS RÁPIDOS", "etiqueta", e.TEXTO_TENUE, negrita=True)]
         self.acciones = MDBoxLayout(adaptive_height=True, spacing=dp(10))
+        self._bloque_acciones.append(self.acciones)
         for texto, al_tocar, tipo in (("Agregar producto", self._nuevo_producto, "primario"),
                                       ("Calcular un preparado", lambda: self._ir("calcular_costos"), "borde"),
                                       ("Ver rentabilidad", lambda: self._ir("ingenieria_de_menu"), "borde")):
             self.acciones.add_widget(e.boton(texto, al_tocar, tipo=tipo, alto=dp(40)))
-        self.contenido.add_widget(self.acciones)
 
         self.contenido.add_widget(e.etiqueta("HERRAMIENTAS", "etiqueta", e.TEXTO_TENUE, negrita=True))
         self.grid = MDGridLayout(cols=3, spacing=dp(14), adaptive_height=True)
@@ -146,10 +153,12 @@ class HomeScreen(MDScreen):
     def _acomodar(self, *args):
         ancho = self.width
         self.grid.cols = 3 if ancho >= dp(900) else 2 if ancho >= dp(560) else 1
-        self.kpis.cols = 5 if ancho >= dp(1300) else 3 if ancho >= dp(760) else 2 if ancho >= dp(330) else 1
+        cols = 5 if ancho >= dp(1300) else 3 if ancho >= dp(760) else 2 if ancho >= dp(330) else 1
+        self.kpis.cols = max(1, min(cols, len(self.kpis.children)))
         compacta = ancho < dp(560)
         self.kpis.spacing = dp(10) if compacta else dp(14)
-        for (clave, (_t, valor, _d)), tarjeta in zip(self.kpi.items(), self.kpis.children[::-1]):
+        for clave, (_t, valor, _d) in self.kpi.items():
+            tarjeta = self._tarjeta_kpi[clave]
             tarjeta.padding = (dp(14), dp(12)) if compacta else (dp(18), dp(16))
             chica = ("Title", "medium") if clave == "mejor" else ("Title", "large")
             valor.font_style, valor.role = chica if compacta else ("Headline", "small")
@@ -173,8 +182,9 @@ class HomeScreen(MDScreen):
 
     def _igualar_filas(self, *args):
         n = self.grid.cols
-        for i in range(0, len(self.tarjetas), n):
-            fila = self.tarjetas[i:i + n]
+        visibles = self.grid.children[::-1]
+        for i in range(0, len(visibles), n):
+            fila = visibles[i:i + n]
             alto = max(t.natural for t in fila)
             for t in fila:
                 t.height = alto
@@ -191,6 +201,7 @@ class HomeScreen(MDScreen):
             self._dibujada.olvidar()
             self._dibujada.igual(usuario, self._todas, hoy)
         self.lbl_saludo.text = f"Hola, {usuario}" if usuario else "Hola"
+        self._aplicar_rol(auth.rol_actual)
         insumos = storage.get_insumos()
         self._actualizar_aviso(insumos)
         datos = inicio.panel()
@@ -217,8 +228,29 @@ class HomeScreen(MDScreen):
         else:
             detalle.text = "Sin pérdidas registradas este mes."
 
+    def _aplicar_rol(self, rol):
+        """El lector no ve costos, márgenes ni pérdidas, ni accesos para modificar; las
+        herramientas que muestra son solo las que su rol puede abrir."""
+        self._costos = permisos.puede(permisos.VER_COSTOS, rol)
+        self._edita = permisos.puede(permisos.EDITAR, rol)
+        claves = ("margen", "mejor", "productos", "ingredientes", "perdidas") if self._costos else ("productos",)
+        self.kpis.clear_widgets()
+        for clave in claves:
+            self.kpis.add_widget(self._tarjeta_kpi[clave])
+        self.slot_acciones.clear_widgets()
+        if self._edita:
+            for w in self._bloque_acciones:
+                self.slot_acciones.add_widget(w)
+        self.grid.clear_widgets()
+        for card, (_t, _x, _i, _c, _f, pantalla) in zip(self.tarjetas, MODULES):
+            if permisos.puede_ver(pantalla, rol):
+                self.grid.add_widget(card)
+        self._acomodar()
+
     def _actualizar_aviso(self, insumos):
         self.slot_aviso.clear_widgets()
+        if not permisos.puede_ver("confirmar_unidades", auth.rol_actual):
+            return
         try:
             listos = confirmaciones.resumen(insumos)[confirmaciones.CONFIRMADO]
         except confirmaciones.ErrorConfirmacion:
@@ -282,12 +314,15 @@ class HomeScreen(MDScreen):
             filas.append(self._fila_alerta("Archivo", "rojo", "No se pudo leer el archivo de productos",
                                            datos["error_productos"], lambda: self._ir("productos")))
         alertas = datos["alertas"]
+        if not self._costos:  # el lector ve el stock, no las pérdidas
+            alertas = [a for a in alertas if a.tipo != inicio.PERDIDA]
         visibles = alertas if self._todas else alertas[:ALERTAS_VISIBLES]
         for a in visibles:
             filas.append(self._fila_desde_alerta(a))
         if not filas:
-            filas.append(e.fila_tabla([e.celda("Todo en orden: sin pérdidas ni productos por reponer.", estilo="cuerpo",
-                                               color=e.TEXTO)]))
+            texto = ("Todo en orden: sin pérdidas ni productos por reponer." if self._costos
+                     else "Todo en orden: sin productos por reponer.")
+            filas.append(e.fila_tabla([e.celda(texto, estilo="cuerpo", color=e.TEXTO)]))
         restantes = len(alertas) - len(visibles)
         if restantes > 0:
             filas.append(e.fila_tabla([e.celda(f"Ver {_n(restantes, 'alerta más', 'alertas más')}", estilo="cuerpo",
@@ -310,7 +345,7 @@ class HomeScreen(MDScreen):
             p = i.origen
             detalle = f'Producto · quedan {cantidad(p["stock"])}; avisas con {cantidad(p["stock_minimo"])}'
         return self._fila_alerta(texto_tipo, tono, e.capitalizar(i.nombre), detalle,
-                                 lambda: abrir_item(self.manager, i))
+                                 (lambda: abrir_item(self.manager, i)) if self._edita else None)
 
     def _fila_alerta(self, texto_tipo, tono, titulo, detalle, al_tocar):
         marco = BoxLayout(size_hint=(None, None), size=(dp(92), dp(24)), pos_hint={"center_y": 0.5})

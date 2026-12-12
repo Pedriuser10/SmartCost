@@ -19,11 +19,13 @@ from kivymd.uix.scrollview import MDScrollView
 from kivymd.uix.textfield import MDTextField, MDTextFieldHintText
 
 from models import productos as P
+from services import auth, permisos
 from views import estado, estilo as e
 
 ANCHO_TABLA_COMPLETA = dp(900)
 COLUMNAS = [("PRODUCTO", None, "left"), ("COSTO", dp(100), "right"), ("PRECIO DE VENTA", dp(130), "right"),
             ("MARGEN", dp(96), "right"), ("STOCK", dp(150), "right")]
+COLUMNAS_SIN_COSTOS = [("PRODUCTO", None, "left"), ("PRECIO DE VENTA", dp(130), "right"), ("STOCK", dp(150), "right")]
 FILTROS = [("todos", "Todos"), ("alertas", "Stock bajo"), ("perdida", "Con pérdida")]
 
 
@@ -59,6 +61,7 @@ class ProductosScreen(MDScreen):
         self._filas = []
         self._encabezado = None
         self._dibujada = estado.Recordar()
+        self._costos = self._edita = self._elimina = True  # se ajustan al rol en refrescar()
         self._filtrar_luego = Clock.create_trigger(lambda dt: self._aplicar_filtro(), 0.25)
 
         scroll = MDScrollView(do_scroll_x=False)
@@ -81,9 +84,10 @@ class ProductosScreen(MDScreen):
 
         # resumen
         self.resumen = MDBoxLayout(adaptive_height=True, spacing=dp(12))
-        self.kpi = {}
+        self.kpi, self._caja_kpi = {}, {}
         for clave, titulo in (("total", "Productos"), ("margen", "Margen promedio"), ("alertas", "Stock bajo")):
             caja = e.tarjeta(padding=(dp(14), dp(10)), spacing=dp(2))
+            self._caja_kpi[clave] = caja
             caja.add_widget(e.etiqueta(titulo, "pequeno", e.TEXTO_TENUE))
             valor = e.etiqueta("—", "grande", e.TITULO, negrita=True)
             caja.add_widget(valor)
@@ -151,12 +155,13 @@ class ProductosScreen(MDScreen):
         if forzar:
             self._dibujada.olvidar()
             self._dibujada.igual(compacta)
+        self._aplicar_rol(auth.rol_actual)
         self.error = None
         try:
             lista = P.listar()
         except P.ErrorProducto as ex:
             self.error, lista = str(ex), []
-        self.btn_agregar.disabled = self.error is not None
+        self.btn_agregar.disabled = self.error is not None or not self._edita
         r = P.resumen(lista)
         self.kpi["total"].text = str(r["total"])
         mp = r["margen_promedio"]
@@ -165,9 +170,28 @@ class ProductosScreen(MDScreen):
         alertas = r["bajo_minimo"] + r["agotados"]
         self.kpi["alertas"].text = str(alertas)
         self.kpi["alertas"].text_color = e.AMBAR_TEXTO if alertas else e.TITULO
-        self._encabezado = None if compacta else e.encabezado_tabla(COLUMNAS)
+        self._encabezado = None if compacta else e.encabezado_tabla(COLUMNAS if self._costos else COLUMNAS_SIN_COSTOS)
         self._filas = [(p, self._fila(p, compacta)) for p in lista]
         self._aplicar_filtro()
+
+    def _aplicar_rol(self, rol):
+        """Lector: sin costos, márgenes ni botones para modificar. Editor: sin «Eliminar»."""
+        self._costos = permisos.puede(permisos.VER_COSTOS, rol)
+        self._edita = permisos.puede(permisos.EDITAR, rol)
+        self._elimina = permisos.puede(permisos.ELIMINAR, rol)
+        self.btn_agregar.opacity = 1 if self._edita else 0
+        caja = self._caja_kpi["margen"]
+        if self._costos and caja.parent is None:
+            self.resumen.add_widget(caja, index=1)
+        elif not self._costos and caja.parent is not None:
+            self.resumen.remove_widget(caja)
+        boton = self.seg_filtro.botones["perdida"]
+        if self._costos and boton.parent is None:
+            self.seg_filtro.add_widget(boton)
+        elif not self._costos and boton.parent is not None:
+            self.seg_filtro.remove_widget(boton)
+            if self.filtro == "perdida":
+                self.seg_filtro.elegir("todos")
 
     def _visible(self, p):
         q = self.busqueda
@@ -205,7 +229,9 @@ class ProductosScreen(MDScreen):
         detalle = " · ".join(x for x in (p.get("categoria"), f"por {p.get('unidad_venta') or 'unidad'}") if x)
         nombre.add_widget(e.celda(detalle, estilo="pequeno", color=e.TEXTO_TENUE))
         pill = e.pildora(e.porcentaje(m), e.tono_margen(m))
-        abrir = lambda p=p: self.abrir_dialogo(p)
+        abrir = (lambda p=p: self.abrir_dialogo(p)) if self._edita else None
+        if not self._costos:
+            return self._fila_sin_costos(p, nombre, compacta)
         if compacta:
             caja = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(4))
             caja.add_widget(nombre)
@@ -230,6 +256,25 @@ class ProductosScreen(MDScreen):
             e.celda(stock, COLUMNAS[4][1]),
         ], abrir, alto_min=dp(56))
 
+    def _fila_sin_costos(self, p, nombre, compacta):
+        """Para el lector: nombre, precio de venta y stock; no se abre la ficha."""
+        if compacta:
+            caja = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(4))
+            caja.add_widget(nombre)
+            caja.add_widget(e.celda(f"Precio {e.pesos(p['precio_venta'])}", estilo="pequeno", color=e.TEXTO))
+            pills = MDBoxLayout(adaptive_size=True)
+            pills.add_widget(pildora_stock(p))
+            caja.add_widget(pills)
+            return e.fila_tabla([caja], None, relleno=dp(14))
+        stock = MDBoxLayout(size_hint_y=None, height=dp(26))
+        stock.add_widget(Widget())
+        stock.add_widget(pildora_stock(p))
+        return e.fila_tabla([
+            nombre,
+            e.celda(e.pesos(p["precio_venta"]), COLUMNAS_SIN_COSTOS[1][1], "right"),
+            e.celda(stock, COLUMNAS_SIN_COSTOS[2][1]),
+        ], None, alto_min=dp(56))
+
     # ---------- diálogo ----------
 
     def _campo(self, pista, valor=""):
@@ -238,6 +283,8 @@ class ProductosScreen(MDScreen):
         return campo
 
     def abrir_dialogo(self, p=None):
+        if not self._edita:
+            return
         self._editando = p
         v = p or {}
         self.campos = {
@@ -262,7 +309,7 @@ class ProductosScreen(MDScreen):
 
         botones = [MDButton(MDButtonText(text="CANCELAR"), style="text", on_release=lambda *_: self.dialog.dismiss()),
                    MDButton(MDButtonText(text="GUARDAR"), style="text", on_release=lambda *_: self._guardar())]
-        if p:
+        if p and self._elimina:
             botones.insert(0, MDButton(MDButtonText(text="ELIMINAR"), style="text",
                                        on_release=lambda *_: self._confirmar_eliminar(p)))
         self.dialog = MDDialog(
@@ -292,11 +339,12 @@ class ProductosScreen(MDScreen):
 
     def _guardar(self):
         try:
+            permisos.exigir(permisos.EDITAR, auth.rol_actual)
             if self._editando:
                 P.actualizar(self._editando["id"], self._datos_formulario())
             else:
                 P.crear(self._datos_formulario())
-        except P.ErrorProducto as ex:
+        except (P.ErrorProducto, permisos.SinPermiso) as ex:
             self.lbl_error.text = str(ex)
             return
         self.dialog.dismiss()
@@ -306,8 +354,9 @@ class ProductosScreen(MDScreen):
         def aceptar(*_):
             confirmacion.dismiss()
             try:
+                permisos.exigir(permisos.ELIMINAR, auth.rol_actual)
                 P.eliminar(p["id"])
-            except P.ErrorProducto as ex:
+            except (P.ErrorProducto, permisos.SinPermiso) as ex:
                 self.lbl_error.text = str(ex)
                 return
             self.dialog.dismiss()

@@ -1038,14 +1038,33 @@ tests` y `python3 herramientas/prueba_app.py` a 1280 y 432 px):
    costo del día: si cambia un precio, las pérdidas pasadas no cambian. Al corregir solo cambian
    cantidad, motivo, fecha y nota. Motivos: vencido, roto o dañado, mal preparado o devuelto,
    consumo interno, faltante o robo, otro. Períodos: este mes, mes anterior, todo. Todos los
-   usuarios pueden registrar (hasta definir roles). El Inicio suma el indicador «Pérdidas del mes»
+   usuarios pueden registrar (ahora según el rol, ver la etapa 8). El Inicio suma el indicador «Pérdidas del mes»
    (autorizado por el autor el 2026-12-12; tocarlo abre Mermas), con lo que los indicadores del
    Inicio pasan a 5: 3 columnas en el escritorio y 2 en el teléfono.
 
-Pendiente de definir con el autor (2026-12-05): **roles en la app**. Hoy todos los usuarios ven
-lo mismo, como un administrador. El esquema de Supabase ya tiene propietario, administrador y
-empleado, pero la app no los usa. Toca la autenticación, que no se modifica sin autorización:
-se hará como etapa aparte, después de acordar qué ve y qué puede hacer cada rol.
+8. Usuarios, roles y paneles por rol. Hecha (2026-12-12, autorizada por el autor ese día; toca
+   la autenticación sin cambiar el hash PBKDF2 ni el bloqueo por intentos). Roles de D1 (8.1):
+   propietario, administrador, editor y lector, en `services/permisos.py` (reglas puras, sin
+   interfaz). Decisiones del autor:
+   - Cuentas antiguas sin rol: la primera que entra queda como propietario y las demás como lector
+     (el rol se guarda al entrar). En el teléfono, las cuentas existentes reciben su rol así.
+   - Registro cerrado: «Crear cuenta» solo aparece mientras no hay ninguna cuenta (esa primera es
+     el propietario). Las demás se crean en el panel Usuarios con una contraseña temporal que se
+     cambia obligatoriamente al entrar.
+   - Lector: solo Inicio (sin costos ni accesos rápidos), Productos (precio y stock, sin costo ni
+     margen), Vitrina (sin margen ni costo, no abre fichas) y Acerca de.
+   - Editor: crea y modifica (también registra y corrige mermas), pero no elimina. Solo
+     propietario y administrador eliminan.
+   - Panel Usuarios (propietario y administrador): crear, cambiar rol, activar o desactivar,
+     restablecer la contraseña y quitar cuentas. El administrador solo gestiona editores y
+     lectores. Nadie asigna «propietario»: solo se traspasa (pide la contraseña propia) y el
+     anterior queda como administrador. Siempre hay un propietario.
+   - Las pantallas no permitidas se bloquean en el gestor de pantallas (`GestorPantallas`, antes
+     de la transición), sin importar si se llega por la barra, un acceso rápido, una alerta o
+     Atrás. Además, guardar y eliminar comprueban el permiso (`permisos.exigir`).
+   - Es solo local (`usuarios.json`); los roles de Supabase (D1) siguen sin aplicarse.
+   Pruebas: `tests/test_roles.py` (14) y pasos 10p a 10t de `herramientas/prueba_app.py`, que borra
+   la copia temporal de `usuarios.json` para empezar sin cuentas (nunca el archivo real).
 Aviso conocido (existía antes de la etapa 4, visto el 2026-12-12): Kivy registra una vez «Clock: too
 much iteration done before the next frame» durante `herramientas/prueba_app.py`; las verificaciones
 pasan. Revisar en una etapa de rendimiento.

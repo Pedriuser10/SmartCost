@@ -3,6 +3,10 @@
 Fondo claro con puntos, la marca arriba a la izquierda, pestañas "Iniciar sesión" /
 "Crear cuenta" en la misma pantalla y campos con etiqueta e ícono. Solo cambia la
 presentación: las reglas (services/auth.py), los intentos y el bloqueo siguen iguales.
+
+Roles (2026-12-12): «Crear cuenta» solo aparece mientras no exista ninguna cuenta (esa
+primera es la del propietario). Quien entra con una contraseña temporal debe cambiarla
+antes de seguir.
 """
 from kivy.metrics import dp
 from kivy.uix.image import Image
@@ -10,11 +14,12 @@ from kivy.uix.widget import Widget
 from kivymd.uix.boxlayout import MDBoxLayout
 from kivymd.uix.button import MDButton, MDButtonText
 from kivymd.uix.card import MDCard
+from kivymd.uix.dialog import MDDialog, MDDialogButtonContainer, MDDialogContentContainer, MDDialogHeadlineText
 from kivymd.uix.gridlayout import MDGridLayout
 from kivymd.uix.label import MDIcon, MDLabel
 from kivymd.uix.screen import MDScreen
 from kivymd.uix.scrollview import MDScrollView
-from kivymd.uix.textfield import MDTextField, MDTextFieldLeadingIcon, MDTextFieldTrailingIcon
+from kivymd.uix.textfield import MDTextField, MDTextFieldHintText, MDTextFieldLeadingIcon, MDTextFieldTrailingIcon
 from kivy.utils import get_color_from_hex
 
 from services import auth
@@ -105,6 +110,7 @@ class LoginScreen(MDScreen):
         self.pestana_crear = self._pestana("Crear cuenta", True)
         pestanas.add_widget(self.pestana_entrar)
         pestanas.add_widget(self.pestana_crear)
+        self.pestanas = pestanas
         raiz.add_widget(pestanas)
 
         # Formulario
@@ -207,6 +213,16 @@ class LoginScreen(MDScreen):
     def on_pre_enter(self, *args):
         self._limpiar()
         self._ocultar_passwords()
+        self._mostrar_registro(auth.registro_abierto())
+
+    def _mostrar_registro(self, abierto):
+        """Con cuentas creadas, «Crear cuenta» desaparece: las nuevas se crean en Usuarios."""
+        if abierto and self.pestana_crear.parent is None:
+            self.pestanas.add_widget(self.pestana_crear)
+        elif not abierto and self.pestana_crear.parent is not None:
+            self.pestanas.remove_widget(self.pestana_crear)
+            if self.modo_registro:
+                self._cambiar_modo()
 
     def _ir_a(self, crear):
         if crear != self.modo_registro:
@@ -322,8 +338,51 @@ class LoginScreen(MDScreen):
             ok, msg = auth.iniciar_sesion(usuario, clave)
             if ok:
                 registrar_evento("login_exitoso")  # sin nombre de usuario: dato personal
-                self.manager.current = "inicio"
+                if auth.debe_cambiar_clave:
+                    self.password_field.text = ""
+                    self._pedir_clave_nueva(clave)
+                else:
+                    self.manager.current = "inicio"
             else:
                 registrar_evento("login_fallido", {"motivo": msg})
                 self.password_field.text = ""   # nunca se deja la clave fallida en pantalla
                 self._mensaje(msg, ROJO)
+
+    # ---------- contraseña temporal ----------
+
+    def _pedir_clave_nueva(self, temporal):
+        """Diálogo obligatorio: sin cambiar la contraseña temporal no se entra (Salir cierra la sesión)."""
+        self._temporal = temporal
+        self.campo_nueva = MDTextField(MDTextFieldHintText(text="Contraseña nueva"), password=True)
+        self.campo_repetir = MDTextField(MDTextFieldHintText(text="Repetir contraseña nueva"), password=True)
+        self.lbl_clave = _etiqueta("8 a 64 caracteres, con mayúscula, minúscula, número y símbolo.",
+                                   ("Body", "small"), TEXTO_SUAVE)
+        caja = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(12))
+        for w in (_etiqueta("Tu cuenta tiene una contraseña temporal. Elige una nueva para continuar.",
+                            ("Body", "medium")), self.campo_nueva, self.campo_repetir, self.lbl_clave):
+            caja.add_widget(w)
+        self.dialogo_clave = MDDialog(
+            MDDialogHeadlineText(text="Cambia tu contraseña"),
+            MDDialogContentContainer(caja),
+            MDDialogButtonContainer(
+                MDButton(MDButtonText(text="SALIR"), style="text", on_release=lambda *_: self._salir_sin_cambiar()),
+                MDButton(MDButtonText(text="GUARDAR"), style="text", on_release=lambda *_: self._guardar_clave_nueva()),
+            ),
+            auto_dismiss=False,
+        )
+        self.dialogo_clave.open()
+
+    def _guardar_clave_nueva(self):
+        ok, msg = auth.cambiar_clave(self._temporal, self.campo_nueva.text, self.campo_repetir.text)
+        if not ok:
+            self.lbl_clave.text, self.lbl_clave.text_color = msg, ROJO
+            return
+        self._temporal = None
+        self.dialogo_clave.dismiss()
+        self.manager.current = "inicio"
+
+    def _salir_sin_cambiar(self):
+        self._temporal = None
+        auth.cerrar_sesion()
+        self.dialogo_clave.dismiss()
+        self._mensaje("Debes cambiar la contraseña temporal para entrar.", ROJO)

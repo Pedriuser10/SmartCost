@@ -4,6 +4,7 @@ from kivy.metrics import dp
 from kivy.uix.floatlayout import FloatLayout
 from kivy.uix.image import Image
 from kivy.uix.modalview import ModalView
+from kivy.uix.screenmanager import ScreenManager
 from kivymd.uix.boxlayout import MDBoxLayout
 from kivymd.uix.button import MDIconButton
 from kivymd.uix.card import MDCard
@@ -11,6 +12,7 @@ from kivymd.uix.label import MDIcon, MDLabel
 from kivymd.uix.scrollview import MDScrollView
 
 from models import confirmaciones, storage
+from services import auth, permisos
 from views import estilo as e
 from views import marca
 
@@ -38,6 +40,7 @@ GRUPOS = [
     ("HERRAMIENTAS", [
         ("confirmar_unidades", "Unidades", "scale-balance"),
         ("mis_plantillas", "Plantillas", "file-document-outline"),
+        ("usuarios", "Usuarios", "account-group-outline"),
         ("acerca_de", "Acerca de", "information-outline"),
     ]),
 ]
@@ -111,18 +114,31 @@ class BarraLateral(MDBoxLayout):
         marca_fila.add_widget(textos)
         self.add_widget(marca_fila)
 
+        # quién entró y con qué rol
+        self.lbl_cuenta = e.etiqueta("", "pequeno", e.TEXTO_TENUE, markup=True)
+        self.lbl_cuenta.padding = (dp(6), 0, 0, dp(6))
+        self.add_widget(self.lbl_cuenta)
+
         self.items = {}
+        self._grupos = []  # (título, [ítems]) para ocultar los grupos que quedan vacíos según el rol
         desplazable = MDScrollView(do_scroll_x=False, bar_width=dp(2))
         lista = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(2))
+        self.lista = lista
         for titulo, grupo in GRUPOS:
+            etiqueta = None
             if titulo:
-                lista.add_widget(MDLabel(text=titulo, font_style="Label", role="medium", bold=True,
-                                         theme_text_color="Custom", text_color=e.GRIS, size_hint_y=None,
-                                         height=dp(30), padding=(dp(10), dp(6), 0, 0)))
+                etiqueta = MDLabel(text=titulo, font_style="Label", role="medium", bold=True,
+                                   theme_text_color="Custom", text_color=e.GRIS, size_hint_y=None,
+                                   height=dp(30), padding=(dp(10), dp(6), 0, 0))
+                lista.add_widget(etiqueta)
+            items = []
             for pantalla, texto, icono, *extra in grupo:
                 item = ItemNavegacion(pantalla, texto, icono, self._al_navegar, proximamente=bool(extra))
                 self.items[pantalla] = item
+                items.append(item)
                 lista.add_widget(item)
+            self._grupos.append((etiqueta, items))
+        self._rol_mostrado = object()
         desplazable.add_widget(lista)
         self.add_widget(desplazable)
 
@@ -143,7 +159,25 @@ class BarraLateral(MDBoxLayout):
         self._borde.pos = (self.right - dp(1), self.y)
         self._borde.size = (dp(1), self.height)
 
+    def _aplicar_rol(self):
+        """Muestra solo lo que el rol puede abrir (los módulos «Pronto» se ven igual)."""
+        rol = auth.rol_actual
+        if rol == self._rol_mostrado:
+            return
+        self._rol_mostrado = rol
+        nombre = auth.usuario_actual or ""
+        self.lbl_cuenta.text = f"{nombre} · [b]{permisos.NOMBRES.get(rol, '')}[/b]" if rol else ""
+        self.lista.clear_widgets()
+        for etiqueta, items in self._grupos:
+            visibles = [i for i in items if i.proximamente and rol != permisos.LECTOR
+                        or not i.proximamente and permisos.puede_ver(i.pantalla, rol)]
+            if visibles and etiqueta is not None:
+                self.lista.add_widget(etiqueta)
+            for i in visibles:
+                self.lista.add_widget(i)
+
     def actualizar(self, pantalla):
+        self._aplicar_rol()
         seccion = SECCION_DE.get(pantalla, pantalla)
         for clave, item in self.items.items():
             item.marcar(clave == seccion)
@@ -153,9 +187,26 @@ class BarraLateral(MDBoxLayout):
         except Exception:
             pendientes = 0
         self.items["confirmar_unidades"].poner_insignia(pendientes)
-        self.aviso.opacity = 1 if pendientes else 0
-        self.aviso.disabled = not pendientes
+        mostrar = bool(pendientes) and permisos.puede_ver("confirmar_unidades", auth.rol_actual)
+        self.aviso.opacity = 1 if mostrar else 0
+        self.aviso.disabled = not mostrar
         e.cambiar_pildora(self.pildora_pendientes, f"{pendientes} pendientes", "ambar")
+
+
+class GestorPantallas(ScreenManager):
+    """ScreenManager con guardia de permisos: revisa el rol ANTES de la transición, así una
+    pantalla no permitida nunca llega a dibujarse (se llegue por la barra, un acceso rápido,
+    una alerta o el botón Atrás). Corregir después del cambio dejaba la pantalla prohibida
+    visible a mitad de la animación."""
+
+    def on_current(self, instance, valor):
+        rol = auth.rol_actual
+        if not permisos.puede_ver(valor, rol):
+            destino = "inicio" if rol else "login"
+            if valor != destino:
+                self.current = destino  # vuelve a llamar a on_current con el destino permitido
+                return
+        super().on_current(instance, valor)
 
 
 class Contenedor(FloatLayout):
