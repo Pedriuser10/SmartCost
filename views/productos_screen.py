@@ -313,7 +313,7 @@ class ProductosScreen(MDScreen):
             "categoria": self._campo("Categoría (opcional): bebidas, snacks…", v.get("categoria", "")),
             "unidad_venta": self._campo("Se vende por: unidad, lata, kg…", v.get("unidad_venta", "unidad")),
             "costo": self._campo("Costo de compra de cada una", _texto_campo(v.get("costo"))),
-            "precio_venta": self._campo("Precio de venta", _texto_campo(v.get("precio_venta"))),
+            "precio_venta": self._campo("Precio de venta (con IVA)", _texto_campo(v.get("precio_venta"))),
             "stock": self._campo("Stock contado (vacío si no lo cuentas)", _texto_campo(v.get("stock"))),
             "stock_minimo": self._campo("Avisar cuando queden (opcional)", _texto_campo(v.get("stock_minimo"))),
         }

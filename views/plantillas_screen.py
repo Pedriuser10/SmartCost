@@ -189,7 +189,7 @@ class PlantillasScreen(MDScreen):
         card.add_widget(selectores)
 
         self.nombre_combo_field = MDTextField(MDTextFieldHintText(text="Nombre del preparado (se sugiere solo)"))
-        self.precio_combo_field = MDTextField(MDTextFieldHintText(text="Precio de venta"), input_filter="float")
+        self.precio_combo_field = MDTextField(MDTextFieldHintText(text="Precio de venta (con IVA)"), input_filter="float")
         card.add_widget(self.nombre_combo_field)
         card.add_widget(self.precio_combo_field)
 

@@ -33,6 +33,7 @@ GRUPOS = [
         ("ingenieria_de_menu", "Rentabilidad", "chart-bar"),
     ]),
     ("OPERACIÓN", [
+        ("ventas", "Ventas", "cash-register"),
         ("inventario", "Inventario", "warehouse"),
         ("compras", "Compras", "cart-outline"),
         ("mermas", "Mermas y pérdidas", "delete-outline"),

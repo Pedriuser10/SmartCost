@@ -7,6 +7,8 @@ Roles: propietario, administrador, editor y lector.
   propietario).
 - Editor: ve costos, crea y modifica (productos, ingredientes, preparados, recetas, precios,
   fotos, unidades, plantillas) y registra mermas; **no elimina** nada.
+- Ventas (etapa 11): registrarlas y anularlas solo propietario y administrador (lo aprobado
+  el 2026-11-27 para Supabase). El editor puede ver la pantalla de Ventas, pero no vende.
 - Lector: solo consulta y **no ve costos ni márgenes**: entra al Inicio, a Productos y a la
   Vitrina, con precios de venta y stock.
 
@@ -25,17 +27,20 @@ DESCRIPCIONES = {
 }
 
 VER_COSTOS, EDITAR, ELIMINAR, GESTIONAR_USUARIOS = "ver_costos", "editar", "eliminar", "gestionar_usuarios"
+VENDER = "vender"
 _PERMISOS = {
     VER_COSTOS: {PROPIETARIO, ADMINISTRADOR, EDITOR},
     EDITAR: {PROPIETARIO, ADMINISTRADOR, EDITOR},
     ELIMINAR: {PROPIETARIO, ADMINISTRADOR},
     GESTIONAR_USUARIOS: {PROPIETARIO, ADMINISTRADOR},
+    VENDER: {PROPIETARIO, ADMINISTRADOR},
 }
 _MENSAJES = {
     VER_COSTOS: "Tu rol no permite ver costos.",
     EDITAR: "Tu rol solo permite consultar.",
     ELIMINAR: "Solo el propietario o un administrador pueden eliminar.",
     GESTIONAR_USUARIOS: "Solo el propietario o un administrador gestionan usuarios.",
+    VENDER: "Solo el propietario o un administrador registran ventas.",
 }
 
 # Pantallas a las que entra el lector (las demás muestran costos o sirven para modificar)

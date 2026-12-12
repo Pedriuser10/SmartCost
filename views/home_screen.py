@@ -14,8 +14,8 @@ from kivymd.uix.progressindicator import MDLinearProgressIndicator
 from kivymd.uix.screen import MDScreen
 from kivymd.uix.scrollview import MDScrollView
 
-from models import confirmaciones, mermas, storage
-from services import auth, inicio, perdidas, permisos, rentabilidad as R
+from models import confirmaciones, mermas, storage, ventas as ventas_mod
+from services import auth, inicio, perdidas, permisos, rentabilidad as R, ventas as ventas_srv
 from views import estilo as e
 from views.estado import Recordar
 from views.ingenieria_menu_screen import abrir_item
@@ -27,6 +27,7 @@ MODULES = [
     ("Productos", "Lo que compras y revendes", "package-variant-closed", "#0369A1", "#F0F9FF", "productos"),
     ("Vitrina", "Lo que vendes, con foto y precio", "silverware-fork-knife", "#B45309", "#FFFBEB", "menu_visual"),
     ("Rentabilidad", "Márgenes y sugerencias", "chart-bar", "#1D4ED8", "#EFF6FF", "ingenieria_de_menu"),
+    ("Ventas", "Boletas, ingresos y utilidad", "cash-register", "#15803D", "#F0FDF4", "ventas"),
     ("Inventario", "Stock y valor de tus productos", "warehouse", "#0369A1", "#F0F9FF", "inventario"),
     ("Compras", "Reposiciones y costo actualizado", "cart-outline", "#15803D", "#F0FDF4", "compras"),
     ("Recetas y preparados", "Preparados e ingredientes", "book-open-variant", "#C2410C", "#FFF7ED", "mis_recetas"),
@@ -36,6 +37,7 @@ MODULES = [
 ]
 
 ALERTAS_VISIBLES = 5
+CLAVES_KPI = ("ventas", "margen", "mejor", "productos", "ingredientes", "perdidas")  # «ventas»: etapa 11
 TIPO_ALERTA = {
     inicio.PERDIDA: ("Pérdida", "rojo"),
     inicio.AGOTADO: ("Sin stock", "rojo"),
@@ -76,12 +78,15 @@ class HomeScreen(MDScreen):
         self.contenido.add_widget(e.etiqueta("RESUMEN", "etiqueta", e.TEXTO_TENUE, negrita=True))
         self.kpis = MDGridLayout(cols=4, spacing=dp(14), adaptive_height=True)
         self.kpi, self._tarjeta_kpi = {}, {}
-        for clave in ("margen", "mejor", "productos", "ingredientes", "perdidas"):
+        for clave in CLAVES_KPI:
             self.kpi[clave] = self._kpi()
             self._tarjeta_kpi[clave] = self.kpis.children[0]  # la recién agregada
         tarjeta_perdidas = self._tarjeta_kpi["perdidas"]
         tarjeta_perdidas.ripple_behavior = True
         tarjeta_perdidas.bind(on_release=lambda *_: self._ir("mermas"))
+        tarjeta_ventas = self._tarjeta_kpi["ventas"]
+        tarjeta_ventas.ripple_behavior = True
+        tarjeta_ventas.bind(on_release=lambda *_: self._ir("ventas"))
         self.contenido.add_widget(self.kpis)
 
         self.contenido.add_widget(e.etiqueta("ALERTAS", "etiqueta", e.TEXTO_TENUE, negrita=True))
@@ -93,7 +98,9 @@ class HomeScreen(MDScreen):
         self._bloque_acciones = [e.etiqueta("ACCESOS RÁPIDOS", "etiqueta", e.TEXTO_TENUE, negrita=True)]
         self.acciones = MDBoxLayout(adaptive_height=True, spacing=dp(10))
         self._bloque_acciones.append(self.acciones)
-        for texto, al_tocar, tipo in (("Agregar producto", self._nuevo_producto, "primario"),
+        # «Nueva venta» solo para quien vende (propietario y administrador); se agrega en _aplicar_rol
+        self.btn_vender = e.boton("Nueva venta", self._nueva_venta, tipo="primario", alto=dp(40))
+        for texto, al_tocar, tipo in (("Agregar producto", self._nuevo_producto, "borde"),
                                       ("Registrar compra", self._nueva_compra, "borde"),
                                       ("Calcular un preparado", lambda: self._ir("calcular_costos"), "borde"),
                                       ("Ver rentabilidad", lambda: self._ir("ingenieria_de_menu"), "borde")):
@@ -156,7 +163,7 @@ class HomeScreen(MDScreen):
     def _acomodar(self, *args):
         ancho = self.width
         self.grid.cols = 3 if ancho >= dp(900) else 2 if ancho >= dp(560) else 1
-        cols = 5 if ancho >= dp(1300) else 3 if ancho >= dp(760) else 2 if ancho >= dp(330) else 1
+        cols = 6 if ancho >= dp(1300) else 3 if ancho >= dp(760) else 2 if ancho >= dp(330) else 1
         self.kpis.cols = max(1, min(cols, len(self.kpis.children)))
         compacta = ancho < dp(560)
         self.kpis.spacing = dp(10) if compacta else dp(14)
@@ -210,7 +217,26 @@ class HomeScreen(MDScreen):
         datos = inicio.panel()
         self._actualizar_resumen(datos, insumos)
         self._actualizar_perdidas(hoy)
+        self._actualizar_ventas(hoy)
         self._actualizar_alertas(datos)
+
+    def _actualizar_ventas(self, hoy):
+        """Indicador de la etapa 11: lo vendido este mes (con IVA) y su utilidad, de ventas.json."""
+        titulo, valor, detalle = self.kpi["ventas"]
+        titulo.text = "Ventas del mes"
+        try:
+            r = ventas_srv.resumen(ventas_mod.listar(*perdidas.periodo("mes", hoy)))
+        except ventas_mod.ErrorVenta:
+            valor.text, valor.text_color = "—", e.TITULO
+            detalle.text = "[color=#B91C1C]No se pudo leer el archivo de ventas.[/color]"
+            return
+        valor.text, valor.text_color = e.pesos(r["total"]), e.TITULO
+        if r["ventas"]:
+            color = "#15803D" if r["utilidad"] >= 0 else "#B91C1C"
+            detalle.text = (f'[color={color}][b]{e.pesos(r["utilidad"])}[/b][/color] de utilidad · '
+                            f'{_n(r["ventas"], "venta", "ventas")}')
+        else:
+            detalle.text = "Sin ventas registradas este mes."
 
     def _actualizar_perdidas(self, hoy):
         """Indicador de la etapa 7: lo perdido este mes, leído de mermas.json."""
@@ -236,7 +262,7 @@ class HomeScreen(MDScreen):
         herramientas que muestra son solo las que su rol puede abrir."""
         self._costos = permisos.puede(permisos.VER_COSTOS, rol)
         self._edita = permisos.puede(permisos.EDITAR, rol)
-        claves = ("margen", "mejor", "productos", "ingredientes", "perdidas") if self._costos else ("productos",)
+        claves = CLAVES_KPI if self._costos else ("productos",)
         self.kpis.clear_widgets()
         for clave in claves:
             self.kpis.add_widget(self._tarjeta_kpi[clave])
@@ -244,6 +270,11 @@ class HomeScreen(MDScreen):
         if self._edita:
             for w in self._bloque_acciones:
                 self.slot_acciones.add_widget(w)
+        vende = permisos.puede(permisos.VENDER, rol)
+        if vende and self.btn_vender.parent is None:
+            self.acciones.add_widget(self.btn_vender, index=len(self.acciones.children))  # primero
+        elif not vende and self.btn_vender.parent is not None:
+            self.acciones.remove_widget(self.btn_vender)
         self.grid.clear_widgets()
         for card, (_t, _x, _i, _c, _f, pantalla) in zip(self.tarjetas, MODULES):
             if permisos.puede_ver(pantalla, rol):
@@ -375,6 +406,11 @@ class HomeScreen(MDScreen):
         self._ir("productos")
         if self.manager is not None:
             self.manager.get_screen("productos").abrir_dialogo()
+
+    def _nueva_venta(self):
+        self._ir("ventas")
+        if self.manager is not None:
+            self.manager.get_screen("ventas").abrir_caja()
 
     def _nueva_compra(self):
         self._ir("compras")

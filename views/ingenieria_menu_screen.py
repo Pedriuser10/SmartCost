@@ -65,7 +65,7 @@ class IngenieriaMenuScreen(MDScreen):
         textos = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(4))
         textos.add_widget(e.etiqueta("Inicio / Rentabilidad", "pequeno", e.TEXTO_TENUE))
         textos.add_widget(e.etiqueta("Rentabilidad", "titulo", negrita=True))
-        textos.add_widget(e.etiqueta("Margen de tus preparados y productos, con la fórmula actual de costos y sin IVA.",
+        textos.add_widget(e.etiqueta("Margen de tus preparados y productos, con la fórmula actual de costos, sobre el precio sin IVA.",
                                      "cuerpo", e.TEXTO))
         self.contenido.add_widget(textos)
 

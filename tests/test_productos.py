@@ -160,9 +160,9 @@ class TestFoto(Base):
 
 class TestCalculos(Base):
     def test_margen_igual_que_el_escandallo(self):
-        p = {"costo": 650, "precio_venta": 1200}
-        self.assertEqual(P.utilidad(p), Decimal(550))
-        self.assertAlmostEqual(float(P.margen(p)), 45.8333, places=3)
+        p = {"costo": 650, "precio_venta": 1200}   # precio con IVA: neto 1.008,40 (etapa 11)
+        self.assertEqual(P.utilidad(p).quantize(Decimal("0.01")), Decimal("358.40"))
+        self.assertAlmostEqual(float(P.margen(p)), 35.5417, places=3)
         self.assertEqual(P.margen({"costo": 100, "precio_venta": 0}), Decimal(0))
         self.assertLess(P.margen({"costo": 1500, "precio_venta": 1200}), 0)
 

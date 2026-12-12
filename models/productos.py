@@ -5,9 +5,9 @@ Decisiones del autor (CONTEXTO 8.15, 2026-11-29):
   atómica. **No se toca app.json** (insumos y preparados siguen igual).
 - El stock es un **conteo manual** (cantidad disponible y mínimo); no hay movimientos,
   compras ni ventas todavía. `None` significa "sin conteo".
-- Sin IVA, igual que los preparados.
-- El margen usa la misma definición que el escandallo: (precio − costo) / precio × 100,
-  y 0 si el precio es 0.
+- Precio con IVA desde la etapa 11 (2026-12-12): el margen usa la misma definición que el
+  escandallo, sobre el precio neto: (neto − costo) / neto × 100, y 0 si el precio es 0
+  (services/impuestos.py).
 - Foto (etapa 9, 2026-12-12): `imagen` guarda solo el nombre del archivo, en la misma carpeta
   de fotos que los preparados (storage.ruta_imagen la resuelve). Si los datos no traen la
   clave «imagen», la foto guardada no cambia. Eliminar un producto no borra el archivo de la
@@ -273,13 +273,15 @@ def _d(valor):
 
 
 def utilidad(producto):
-    return _d(producto["precio_venta"]) - _d(producto["costo"])
+    """Lo que queda por unidad: precio sin IVA − costo."""
+    from services import impuestos
+    return impuestos.neto(producto["precio_venta"]) - _d(producto["costo"])
 
 
 def margen(producto):
-    """Mismo criterio que el escandallo: (precio − costo) / precio × 100; 0 si no hay precio."""
-    precio = _d(producto["precio_venta"])
-    return utilidad(producto) / precio * 100 if precio > 0 else Decimal(0)
+    """Mismo criterio que el escandallo: sobre el precio sin IVA; 0 si no hay precio."""
+    from services import impuestos
+    return impuestos.margen(producto["precio_venta"], producto["costo"])
 
 
 def estado_stock(producto):

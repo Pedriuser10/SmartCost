@@ -389,7 +389,7 @@ class RecetasScreen(MDScreen):
 
         self.nombre_field = MDTextField(MDTextFieldHintText(text="Nombre del preparado"), text=plato["nombre"] if plato else "")
         self.precio_field = MDTextField(
-            MDTextFieldHintText(text="Precio de venta"), text=str(plato["precio_venta"]) if plato else "", input_filter="float"
+            MDTextFieldHintText(text="Precio de venta (con IVA)"), text=str(plato["precio_venta"]) if plato else "", input_filter="float"
         )
         self.mano_obra_field = MDTextField(
             MDTextFieldHintText(text="Costo mano de obra"), text=str(plato["mano_obra"]) if plato else "0", input_filter="float"

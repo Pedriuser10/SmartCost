@@ -127,7 +127,12 @@ class PruebaApp(main.SmartCostApp):
         calc = self._pantalla("calcular_costos")
         calc._elegir_plato(self._plato("hamburguesa"))
         verificar("costo de la hamburguesa (fórmula histórica)", calc.lbl_costo.text == "$2.656", calc.lbl_costo.text)
-        verificar("margen de la hamburguesa", "41,0 %" in calc.pildora_margen._texto.text)
+        verificar("margen de la hamburguesa (sobre el precio sin IVA, etapa 11)",
+                  "29,8 %" in calc.pildora_margen._texto.text, calc.pildora_margen._texto.text)
+        ley = {clave: lbl.text for clave, (lbl, _t) in calc.ley.items()}
+        partes = sum(calc.__dict__[f"seg_{c}"].size_hint_x for c in ("ins", "mano", "iva", "uti"))
+        verificar("la distribución del precio muestra el IVA (16,0 % del precio)", ley.get("iva") == "IVA 16,0 %"
+                  and abs(partes - 1) < 0.001, f"{ley} / suma {partes:.4f}")
         calc.seg_porciones.elegir("5")
         verificar("5 porciones", calc.lbl_costo.text == "$13.279", calc.lbl_costo.text)
         calc._restablecer()
@@ -218,7 +223,7 @@ class PruebaApp(main.SmartCostApp):
         c = prod.campos
         c["nombre"].text, c["categoria"].text, c["unidad_venta"].text = "Coca-Cola 350 ml", "Bebidas", "lata"
         c["costo"].text, c["precio_venta"].text, c["stock"].text, c["stock_minimo"].text = "650", "$1.200", "4", "6"
-        verificar("vista previa del margen", "45,8 %" in prod.lbl_previa.text and "$550" in prod.lbl_previa.text,
+        verificar("vista previa del margen (con IVA)", "35,5 %" in prod.lbl_previa.text and "$358" in prod.lbl_previa.text,
                   prod.lbl_previa.text)
         prod._guardar()
         self._foto("06_productos")
@@ -229,7 +234,7 @@ class PruebaApp(main.SmartCostApp):
         guardados = productos.listar()
         verificar("el producto queda en productos.json", len(guardados) == 1 and guardados[0]["precio_venta"] == 1200)
         verificar("la tabla muestra el producto", len(prod._filas) == 1)
-        verificar("indicadores: margen y stock bajo", prod.kpi["margen"].text == "45,8 %" and prod.kpi["alertas"].text == "1",
+        verificar("indicadores: margen y stock bajo", prod.kpi["margen"].text == "35,5 %" and prod.kpi["alertas"].text == "1",
                   f'{prod.kpi["margen"].text} / {prod.kpi["alertas"].text}')
         prod.abrir_dialogo(guardados[0])
         prod.campos["nombre"].text = ""
@@ -532,7 +537,7 @@ class PruebaApp(main.SmartCostApp):
         com.campos["cantidad"].text, com.campos["total"].text = "24", "$16.800"
         com.campos["proveedor"].text = "Distribuidora Sur"
         verificar("vista previa: costo por lata y margen nuevo", "$700" in com.lbl_previa.text
-                  and "41,7 %" in com.lbl_previa.text, com.lbl_previa.text)
+                  and "30,6 %" in com.lbl_previa.text, com.lbl_previa.text)
         com._guardar()
         p = productos.listar()[0]
         verificar("la compra suma al stock y actualiza el costo", p["stock"] == self._stock_inicial + 24
@@ -566,6 +571,73 @@ class PruebaApp(main.SmartCostApp):
                   and p["costo"] == 650 and compras.listar()[0]["anulada"], f'{p["stock"]} / {p["costo"]}')
         verificar("una compra anulada no suma al total", com.kpi["gastado"].text == "$0"
                   and com.kpi["compras"].text == "0", com.kpi["gastado"].text)
+
+    def paso_10zd_nueva_venta(self):
+        # sesión del propietario (10zc); la Coca-Cola quedó con stock 0
+        from models import productos, ventas
+        self.root.barra.items["ventas"].dispatch("on_release")
+        ven = self._pantalla("ventas")
+        verificar("Ventas se abre desde la barra", self.root.current == "ventas"
+                  and not ven.btn_vender.disabled, self.root.current)
+        ven.abrir_caja()
+        opciones = {o.nombre: fila for o, fila in ven.filas_opcion}
+        verificar("la caja lista productos y preparados", "Coca-Cola 350 ml" in opciones
+                  and any(n.lower().startswith("hamburguesa") for n in opciones), str(list(opciones)))
+        opciones["Coca-Cola 350 ml"].dispatch("on_release")
+        opciones["Coca-Cola 350 ml"].dispatch("on_release")
+        next(f for n, f in opciones.items() if n.lower().startswith("hamburguesa")).dispatch("on_release")
+        verificar("el carrito suma cantidades y el total con IVA", len(ven.filas_carrito) == 2
+                  and ven.lbl_total.text == "Total $6.900", ven.lbl_total.text)
+        verificar("avisa que el stock quedará negativo", "quedará con stock −2" in ven.lbl_desglose.text
+                  or "quedará con stock -2" in ven.lbl_desglose.text, ven.lbl_desglose.text)
+        ven.filas_carrito[0].menos.dispatch("on_release")
+        ven.filas_carrito[0].mas.dispatch("on_release")
+        ven._guardar()
+        venta = ventas.listar()[0]
+        verificar("la venta guarda total, IVA y utilidad", len(ventas.listar()) == 1 and venta["total"] == "6900.00"
+                  and venta["iva"] == "1101.68", f'{venta["total"]} / {venta["iva"]}')
+        verificar("la venta descuenta el stock del producto", productos.listar()[0]["stock"] == -2,
+                  str(productos.listar()[0]["stock"]))
+
+    def paso_10ze_ventas_foto(self):
+        ven = self._pantalla("ventas")
+        verificar("indicadores de Ventas", ven.kpi["total"].text == "$6.900" and ven.kpi["ventas"].text == "1",
+                  ven.kpi["total"].text)
+        self._foto("20_ventas")
+
+    def paso_10zf_inicio_ventas_del_mes(self):
+        self.root.ir_a("inicio")
+        ini = self._pantalla("inicio")
+        _t, valor, detalle = ini.kpi["ventas"]
+        verificar("Inicio muestra «Ventas del mes»", valor.text == "$6.900" and "1 venta" in detalle.text,
+                  f"{valor.text} / {detalle.text}")
+        verificar("propietario: acceso rápido «Nueva venta»", ini.btn_vender.parent is ini.acciones)
+
+    def paso_10zg_inicio_foto(self):
+        self._foto("21_inicio_ventas")
+
+    def paso_10zh_anular_venta(self):
+        from kivymd.uix.button import MDButtonText
+        from models import productos
+        self.root.ir_a("ventas")
+        ven = self._pantalla("ventas")
+        ven.filas[0].dispatch("on_release")
+        textos = [w.text for w in ven.dialog.walk() if isinstance(w, MDButtonText)]
+        verificar("propietario: puede anular la venta", "ANULAR" in textos, str(textos))
+        ven._anular(ven._detalle_venta)
+        verificar("anular la venta devuelve el stock y no suma", productos.listar()[0]["stock"] == 0
+                  and ven.kpi["total"].text == "$0", f'{productos.listar()[0]["stock"]} / {ven.kpi["total"].text}')
+
+    def paso_10zi_editor_no_vende(self):
+        self._entrar("cocinero", "Cocina#2026x")
+        ini = self._pantalla("inicio")
+        verificar("editor: sin acceso rápido «Nueva venta»", ini.btn_vender.parent is None)
+        self.root.ir_a("ventas")
+        ven = self._pantalla("ventas")
+        anterior = ven.dialog
+        ven.abrir_caja()
+        verificar("editor: ve Ventas pero no puede vender", self.root.current == "ventas" and ven.btn_vender.disabled
+                  and ven.dialog is anterior)
 
     def paso_11_cerrar_sesion(self):
         self.root.ir_a("inicio")

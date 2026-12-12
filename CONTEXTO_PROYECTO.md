@@ -993,7 +993,7 @@ almacenes y locales que combinan **productos de reventa** (bebidas, envasados) c
   tocar `app.json`.
 - Su stock será un **conteo manual** (cantidad disponible y mínimo) hasta que exista el
   inventario.
-- Productos **sin IVA**, igual que los preparados, hasta que exista el módulo de ventas.
+- Productos **sin IVA**, igual que los preparados, hasta que exista el módulo de ventas. (Desde la etapa 11, 2026-12-12, los precios incluyen IVA: ver etapa 11.)
 - No se modifican sin autorización: la fórmula de merma (D5), `services/escandallo.py`, el
   cálculo de rentabilidad, la confirmación de unidades, la autenticación ni lo ya probado.
   Tampoco se migra a SQLite ni se toca Supabase en esta etapa.
@@ -1091,6 +1091,30 @@ tests` y `python3 herramientas/prueba_app.py` a 1280 y 432 px):
    Inventario y Compras, activas en la barra; el Inicio suma sus tarjetas y el acceso «Registrar
    compra». `services/inventario.py` (reglas de insumos del PR #6 para SQLite/Supabase) no se tocó.
    Pruebas: `tests/test_compras.py` (24) y pasos 10y a 10zc de `herramientas/prueba_app.py`.
+11. Ventas e IVA. Hecha (2026-12-12, autorizada por el autor ese día). Decisiones del autor:
+   - Una venta (boleta) tiene líneas de productos y de preparados. Los productos descuentan su
+     stock (puede quedar negativo, se avisa); los preparados registran ingreso y costo del
+     escandallo, sin descontar ingredientes.
+   - **Los precios de venta incluyen IVA (19 %)**, como en el diseño de Supabase. El margen y la
+     utilidad se calculan sobre el precio **sin IVA**: neto = precio / 1,19; margen = (neto −
+     costo) / neto. Esto **cambia los márgenes** que muestran Calcular costos, Rentabilidad,
+     Vitrina, Productos, Compras y el Inicio (p. ej. la hamburguesa de ejemplo pasa de 41,0 % a
+     29,8 %). Cambio autorizado en `services/escandallo.py`: solo el margen y la utilidad (nuevos
+     campos `neto` e `iva`); el costo, la fórmula D5 y las unidades no cambian. Tasa fija en
+     `services/impuestos.py` hasta que exista una configuración del negocio.
+   - Costo de venta: productos al costo promedio; preparados al costo del escandallo del día
+     («≈ aproximado» con unidades sin confirmar).
+   - Registran y anulan solo propietario y administrador (permiso `vender`, como lo aprobado el
+     2026-11-27); el editor ve Ventas sin vender; el lector no la ve. Una venta no se edita: se
+     anula (queda en el historial y devuelve el stock). En la app local esto reemplaza el
+     «inmutable» del diseño de Supabase, que no se tocó.
+   Archivos: `models/ventas.py` (`datos/ventas.json`, aparte; un archivo dañado no se
+   sobrescribe), `services/ventas.py`, `services/impuestos.py` y la pantalla Ventas (caja con
+   carrito, indicadores, «Lo que más te deja» y boletas). El Inicio suma «Ventas del mes» (6
+   indicadores) y el acceso «Nueva venta» para quien vende. Pendiente: precio distinto en caja
+   (descuento), medios de pago, configuración del IVA.
+   Pruebas: `tests/test_ventas.py` (14) y pasos 10zd a 10zi de `herramientas/prueba_app.py`; se
+   ajustaron 4 pruebas y 4 verificaciones de interfaz que esperaban márgenes sin IVA.
 **Pruebas de interfaz en este PC (2026-12-12):** con la GPU Intel, `prueba_app.py` colgó dos
 veces el controlador i915 y cerró la sesión gráfica. Correrlas siempre con renderizado por
 software, `LIBGL_ALWAYS_SOFTWARE=1` (llvmpipe; más lento, sin riesgo para la GPU), de a una.

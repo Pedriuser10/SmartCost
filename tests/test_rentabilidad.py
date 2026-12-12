@@ -60,7 +60,8 @@ class TestItems(Base):
     def test_los_productos_usan_el_mismo_margen(self):
         lista, _ = R.items()
         bebida = next(i for i in lista if i.tipo == R.PRODUCTO and i.id == self.bebida["id"])
-        self.assertEqual((bebida.precio, bebida.costo, bebida.utilidad), (D(1200), D(650), D(550)))
+        self.assertEqual((bebida.precio, bebida.costo), (D(1200), D(650)))
+        self.assertEqual(bebida.utilidad.quantize(D("0.01")), D("358.40"))   # sobre el neto (etapa 11)
         self.assertEqual(bebida.margen, productos.margen(self.bebida))
 
     def test_formula_propuesta_solo_cambia_los_preparados(self):

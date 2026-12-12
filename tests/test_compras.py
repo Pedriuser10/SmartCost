@@ -220,7 +220,7 @@ class TestConsultas(Base):
     def test_vista_previa(self):
         unitario, margen = inv.vista_previa(self.producto(), "10", "$8.400")
         self.assertEqual(unitario, D("840"))
-        self.assertEqual(margen.quantize(D("0.1")), D("30.0"))
+        self.assertEqual(margen.quantize(D("0.1")), D("16.7"))   # sobre el precio sin IVA (etapa 11)
         self.assertIsNone(inv.vista_previa(self.producto(), "", "100"))
 
 

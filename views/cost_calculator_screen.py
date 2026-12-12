@@ -233,7 +233,7 @@ class CostCalculatorScreen(MDScreen):
         r.add_widget(enc)
 
         precio = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(6))
-        precio.add_widget(e.etiqueta("Precio de venta", "pequeno", e.TEXTO))
+        precio.add_widget(e.etiqueta("Precio de venta (con IVA)", "pequeno", e.TEXTO))
         fila = MDBoxLayout(size_hint_y=None, height=dp(42), spacing=dp(6))
         fila.add_widget(MDLabel(text="$", size_hint_x=None, width=dp(12), theme_text_color="Custom", text_color=e.GRIS))
         self.campo_precio = CampoNumero("", self._cambiar_precio, ancho=dp(200), alto=dp(42), grande=True)
@@ -251,15 +251,16 @@ class CostCalculatorScreen(MDScreen):
         self.barra = MDBoxLayout(size_hint_y=None, height=dp(10), md_bg_color=e.BORDE_SUAVE, radius=[dp(5)])
         self.seg_ins = MDBoxLayout(md_bg_color=e.GRIS, size_hint_x=0)
         self.seg_mano = MDBoxLayout(md_bg_color=e.GRIS_CLARO, size_hint_x=0)
+        self.seg_iva = MDBoxLayout(md_bg_color=e.AMBAR, size_hint_x=0)  # etapa 11: el precio incluye IVA
         self.seg_uti = MDBoxLayout(md_bg_color=e.VERDE, size_hint_x=0)
         self.seg_resto = Widget(size_hint_x=1)
-        for w in (self.seg_ins, self.seg_mano, self.seg_uti, self.seg_resto):
+        for w in (self.seg_ins, self.seg_mano, self.seg_iva, self.seg_uti, self.seg_resto):
             self.barra.add_widget(w)
         dist.add_widget(self.barra)
         leyenda = MDStackLayout(adaptive_height=True, spacing=(dp(12), dp(4)))
         self.ley = {}
         for clave, texto, color in (("ins", "Ingredientes", e.GRIS), ("mano", "Mano de obra", e.GRIS_CLARO),
-                                    ("uti", "Utilidad", e.VERDE)):
+                                    ("iva", "IVA", e.AMBAR), ("uti", "Utilidad", e.VERDE)):
             item = MDBoxLayout(adaptive_size=True, spacing=dp(5))
             item.add_widget(MDBoxLayout(size_hint=(None, None), size=(dp(8), dp(8)), md_bg_color=color,
                                         radius=[dp(2)], pos_hint={"center_y": 0.5}))
@@ -392,17 +393,19 @@ class CostCalculatorScreen(MDScreen):
         self.lbl_utilidad.text_color = e.VERDE if res.utilidad >= 0 else e.ROJO
         e.cambiar_pildora(self.pildora_margen, f"Margen {e.porcentaje(res.margen)}", e.tono_margen(res.margen))
 
-        total = max(res.precio, res.costo) or Decimal(1)
+        # el precio (con IVA) se reparte en ingredientes, mano de obra, IVA y utilidad
+        total = max(res.precio, res.costo + res.iva) or Decimal(1)
         utilidad = max(res.utilidad, Decimal(0))
         self.seg_ins.size_hint_x = float(res.insumos / total)
         self.seg_mano.size_hint_x = float(res.mano_obra / total)
+        self.seg_iva.size_hint_x = float(res.iva / total)
         self.seg_uti.size_hint_x = float(utilidad / total)
-        self.seg_resto.size_hint_x = max(0.0, 1 - float((res.insumos + res.mano_obra + utilidad) / total))
-        for seg in (self.seg_ins, self.seg_mano, self.seg_uti):
+        self.seg_resto.size_hint_x = max(0.0, 1 - float((res.insumos + res.mano_obra + res.iva + utilidad) / total))
+        for seg in (self.seg_ins, self.seg_mano, self.seg_iva, self.seg_uti):
             seg.opacity = 1 if seg.size_hint_x > 0 else 0
         precio = res.precio or Decimal(1)
         for clave, valor in (("ins", res.insumos / precio * 100), ("mano", res.mano_obra / precio * 100),
-                             ("uti", max(res.margen, Decimal(0)))):
+                             ("iva", res.iva / precio * 100), ("uti", utilidad / precio * 100)):
             lbl, texto = self.ley[clave]
             lbl.text = f"{texto} {e.porcentaje(valor)}"
 

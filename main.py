@@ -10,6 +10,7 @@ from views.mermas_screen import MermasScreen
 from views.usuarios_screen import UsuariosScreen
 from views.compras_screen import ComprasScreen
 from views.inventario_screen import InventarioScreen
+from views.ventas_screen import VentasScreen
 from views.ingenieria_menu_screen import IngenieriaMenuScreen
 from views.menu_visual_screen import MenuVisualScreen
 from views.plantillas_screen import PlantillasScreen
@@ -82,7 +83,7 @@ class SmartCostApp(MDApp):
 
         sm = GestorPantallas(transition=SlideTransition(duration=0.18))  # por defecto 0.4 s
         pantallas = [LoginScreen, HomeScreen, CostCalculatorScreen, RecetasScreen, IngenieriaMenuScreen, MenuVisualScreen, PlantillasScreen,
-                     UnidadesScreen, ConfirmarInsumoScreen, ProductosScreen, MermasScreen, UsuariosScreen, ComprasScreen, InventarioScreen]
+                     UnidadesScreen, ConfirmarInsumoScreen, ProductosScreen, MermasScreen, UsuariosScreen, ComprasScreen, InventarioScreen, VentasScreen]
 
    
         for pantalla in pantallas:

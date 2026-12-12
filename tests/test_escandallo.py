@@ -39,7 +39,10 @@ class TestEscandallo(Base):
             e = escandallo.calcular(plato)
             historico = costo_real_plato(storage.get_insumos_de_plato(pid), plato["mano_obra"])
             self.assertAlmostEqual(float(e.costo), historico, places=2)
-            self.assertAlmostEqual(float(e.margen), margen(plato["precio_venta"], historico), places=2)
+            # el costo no cambia (D5); desde la etapa 11 el margen va sobre el precio sin IVA
+            neto = float(D(str(plato["precio_venta"])) / D("1.19"))
+            self.assertAlmostEqual(float(e.margen), margen(neto, historico), places=2)
+            self.assertAlmostEqual(float(e.neto + e.iva), float(plato["precio_venta"]), places=6)
 
     def test_formula_propuesta_al_lado(self):
         e = escandallo.calcular(storage.get_plato(self.burger))

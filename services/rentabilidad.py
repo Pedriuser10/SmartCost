@@ -2,14 +2,15 @@
 
 Solo lee. Los preparados salen de escandallo.resumen_platos() (costos, margen y avisos de
 unidades tal cual, sin recalcular nada aquí) y los productos de productos.margen(), que usa
-la misma definición: (precio − costo) / precio × 100. Sin IVA y sin volúmenes de venta: se
-compara margen y utilidad por unidad, no ganancia total.
+la misma definición. Desde la etapa 11 el precio incluye IVA y el margen y la utilidad se
+calculan sobre el precio neto (services/impuestos.py). Se compara margen y utilidad por
+unidad, no ganancia total (eso lo muestran las Ventas).
 """
 from dataclasses import dataclass, field
 from decimal import Decimal
 
 from models import productos
-from services import escandallo
+from services import escandallo, impuestos
 
 PREPARADO, PRODUCTO = "preparado", "producto"
 
@@ -27,7 +28,8 @@ class Item:
 
     @property
     def utilidad(self):
-        return self.precio - self.costo
+        """Por unidad, sobre el precio sin IVA (etapa 11)."""
+        return impuestos.neto(self.precio) - self.costo
 
 
 def _d(valor):

@@ -8,11 +8,14 @@ Reglas (decisiones del 2026-11-27):
 - Sin confirmar se costea como hoy (cantidad × precio) y, si su unidad parece un paquete
   ("8kg") o no se entiende ("12"), se marca con un aviso y lo que costaría al confirmarlo.
   Nunca se reinterpreta solo (D4/D6).
+- IVA (etapa 11, 2026-12-12, decisión del autor): el precio de venta incluye IVA; la utilidad
+  y el margen se calculan sobre el precio neto (services/impuestos.py). El costo no cambia.
 """
 from dataclasses import dataclass, field
 from decimal import Decimal
 
 from models import confirmaciones, storage
+from services import impuestos
 from services.calculo_costos import UNIDADES
 
 FORMULAS = ("actual", "propuesta")
@@ -59,6 +62,8 @@ class Escandallo:
     costo_otra_formula: Decimal
     margen_otra_formula: Decimal
     avisos: int = field(default=0)
+    neto: Decimal = None      # precio sin IVA
+    iva: Decimal = None
 
 
 def _costo(insumo, cantidad, formula, conf):
@@ -106,13 +111,14 @@ def calcular(plato, porciones=1, formula="actual", cantidades=None, mano_obra=No
                           _d(item.get("merma_pct") or 0), subtotal, bool(conf), aviso, si_confirma))
     mano = _d(plato["mano_obra"] if mano_obra is None else mano_obra) * n
     venta = _d(plato["precio_venta"] if precio is None else precio) * n
+    neto = impuestos.neto(venta)
     costo, costo_otra = insumos + mano, insumos_otra + mano
 
     def margen(c):
-        return (venta - c) / venta * 100 if venta > 0 else Decimal(0)
+        return (neto - c) / neto * 100 if neto > 0 else Decimal(0)
 
-    return Escandallo(filas, n, insumos, mano, costo, venta, venta - costo, margen(costo),
-                      costo_otra, margen(costo_otra), avisos)
+    return Escandallo(filas, n, insumos, mano, costo, venta, neto - costo, margen(costo),
+                      costo_otra, margen(costo_otra), avisos, neto, venta - neto)
 
 
 def resumen_platos(formula="actual"):
