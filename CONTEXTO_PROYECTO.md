@@ -1038,8 +1038,9 @@ tests` y `python3 herramientas/prueba_app.py` a 1280 y 432 px):
    costo del día: si cambia un precio, las pérdidas pasadas no cambian. Al corregir solo cambian
    cantidad, motivo, fecha y nota. Motivos: vencido, roto o dañado, mal preparado o devuelto,
    consumo interno, faltante o robo, otro. Períodos: este mes, mes anterior, todo. Todos los
-   usuarios pueden registrar (hasta definir roles). No se agregó indicador al Inicio (pendiente de
-   decisión del autor).
+   usuarios pueden registrar (hasta definir roles). El Inicio suma el indicador «Pérdidas del mes»
+   (autorizado por el autor el 2026-12-12; tocarlo abre Mermas), con lo que los indicadores del
+   Inicio pasan a 5: 3 columnas en el escritorio y 2 en el teléfono.
 
 Pendiente de definir con el autor (2026-12-05): **roles en la app**. Hoy todos los usuarios ven
 lo mismo, como un administrador. El esquema de Supabase ya tiene propietario, administrador y

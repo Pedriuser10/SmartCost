@@ -350,6 +350,19 @@ class PruebaApp(main.SmartCostApp):
     def paso_10m_mermas_cerrar(self):
         self._pantalla("mermas").dialog.dismiss()
 
+    def paso_10n_inicio_perdidas_del_mes(self):
+        self.root.ir_a("inicio")
+        ini = self._pantalla("inicio")
+        _t, valor, detalle = ini.kpi["perdidas"]
+        verificar("Inicio: pérdidas del mes", valor.text == "$2.600" and "1 registro" in detalle.text
+                  and "vencido" in detalle.text, f"{valor.text} / {detalle.text}")
+        self._foto("12_inicio_perdidas")
+
+    def paso_10o_inicio_abre_mermas(self):
+        ini = self._pantalla("inicio")
+        ini.kpis.children[0].dispatch("on_release")
+        verificar("tocar Pérdidas del mes abre Mermas", self.root.current == "mermas")
+
     def paso_11_cerrar_sesion(self):
         self.root.ir_a("inicio")
         self._pantalla("inicio")._cerrar_sesion()

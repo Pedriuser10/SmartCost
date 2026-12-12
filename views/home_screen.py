@@ -1,5 +1,7 @@
 """Inicio: saludo, aviso de unidades por confirmar, indicadores combinados, alertas, accesos
 rápidos y herramientas (etapa 5; base del prototipo del 2026-11-27)."""
+from datetime import date
+
 from kivy.metrics import dp
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.widget import Widget
@@ -12,8 +14,8 @@ from kivymd.uix.progressindicator import MDLinearProgressIndicator
 from kivymd.uix.screen import MDScreen
 from kivymd.uix.scrollview import MDScrollView
 
-from models import confirmaciones, storage
-from services import auth, inicio, rentabilidad as R
+from models import confirmaciones, mermas, storage
+from services import auth, inicio, perdidas, rentabilidad as R
 from views import estilo as e
 from views.estado import Recordar
 from views.ingenieria_menu_screen import abrir_item
@@ -69,7 +71,10 @@ class HomeScreen(MDScreen):
 
         self.contenido.add_widget(e.etiqueta("RESUMEN", "etiqueta", e.TEXTO_TENUE, negrita=True))
         self.kpis = MDGridLayout(cols=4, spacing=dp(14), adaptive_height=True)
-        self.kpi = {clave: self._kpi() for clave in ("margen", "mejor", "productos", "ingredientes")}
+        self.kpi = {clave: self._kpi() for clave in ("margen", "mejor", "productos", "ingredientes", "perdidas")}
+        tarjeta_perdidas = self.kpis.children[0]  # la última agregada
+        tarjeta_perdidas.ripple_behavior = True
+        tarjeta_perdidas.bind(on_release=lambda *_: self._ir("mermas"))
         self.contenido.add_widget(self.kpis)
 
         self.contenido.add_widget(e.etiqueta("ALERTAS", "etiqueta", e.TEXTO_TENUE, negrita=True))
@@ -141,7 +146,7 @@ class HomeScreen(MDScreen):
     def _acomodar(self, *args):
         ancho = self.width
         self.grid.cols = 3 if ancho >= dp(900) else 2 if ancho >= dp(560) else 1
-        self.kpis.cols = 4 if ancho >= dp(1100) else 2 if ancho >= dp(330) else 1
+        self.kpis.cols = 5 if ancho >= dp(1300) else 3 if ancho >= dp(760) else 2 if ancho >= dp(330) else 1
         compacta = ancho < dp(560)
         self.kpis.spacing = dp(10) if compacta else dp(14)
         for (clave, (_t, valor, _d)), tarjeta in zip(self.kpi.items(), self.kpis.children[::-1]):
@@ -179,16 +184,38 @@ class HomeScreen(MDScreen):
 
     def refrescar(self, forzar=True):
         usuario = auth.usuario_actual
-        if not forzar and self._dibujada.igual(usuario, self._todas):
+        hoy = date.today()  # al cambiar de mes se rearma: «Pérdidas del mes» depende de la fecha
+        if not forzar and self._dibujada.igual(usuario, self._todas, hoy):
             return
         if forzar:
-            self._dibujada.igual(usuario, self._todas)
+            self._dibujada.olvidar()
+            self._dibujada.igual(usuario, self._todas, hoy)
         self.lbl_saludo.text = f"Hola, {usuario}" if usuario else "Hola"
         insumos = storage.get_insumos()
         self._actualizar_aviso(insumos)
         datos = inicio.panel()
         self._actualizar_resumen(datos, insumos)
+        self._actualizar_perdidas(hoy)
         self._actualizar_alertas(datos)
+
+    def _actualizar_perdidas(self, hoy):
+        """Indicador de la etapa 7: lo perdido este mes, leído de mermas.json."""
+        titulo, valor, detalle = self.kpi["perdidas"]
+        titulo.text = "Pérdidas del mes"
+        try:
+            registros = mermas.listar(*perdidas.periodo("mes", hoy))
+        except mermas.ErrorMerma:
+            valor.text, valor.text_color = "—", e.TITULO
+            detalle.text = "[color=#B91C1C]No se pudo leer el archivo de mermas.[/color]"
+            return
+        r = perdidas.resumen(registros)
+        valor.text = e.pesos(r["total"])
+        valor.text_color = e.ROJO if r["total"] > 0 else e.TITULO
+        if r["registros"]:
+            principal = mermas.MOTIVOS[r["por_motivo"][0][0]].lower()
+            detalle.text = f'{_n(r["registros"], "registro", "registros")} · más por {principal}'
+        else:
+            detalle.text = "Sin pérdidas registradas este mes."
 
     def _actualizar_aviso(self, insumos):
         self.slot_aviso.clear_widgets()
