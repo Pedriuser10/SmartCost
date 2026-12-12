@@ -450,6 +450,62 @@ class PruebaApp(main.SmartCostApp):
         self.root.ir_a("usuarios")
         verificar("editor: no entra a Usuarios", self.root.current != "usuarios", self.root.current)
 
+    def paso_10u_foto_producto(self):
+        # el editor (sesión de 10t) le pone foto al producto; la foto se genera aquí, en memoria
+        import io
+        from PIL import Image, ImageDraw
+        from models import productos, storage
+        imagen = Image.new("RGB", (1200, 900), (196, 30, 40))
+        ImageDraw.Draw(imagen).ellipse((350, 200, 850, 700), fill=(250, 250, 250))
+        datos = io.BytesIO()
+        imagen.save(datos, "JPEG")
+        self.root.ir_a("productos")
+        prod = self._pantalla("productos")
+        prod._filas[0][1].dispatch("on_release")
+        verificar("la ficha muestra «Elegir foto» si no hay foto", prod.campo_foto.imagen is None
+                  and prod.campo_foto.btn_quitar.parent is None)
+        prod.campo_foto.guardar_foto("coca.jpg", datos.getvalue())
+        verificar("la foto elegida se muestra con «Quitar foto»", prod.campo_foto.imagen == "coca.jpg"
+                  and prod.campo_foto.btn_quitar.parent is not None)
+        prod._guardar()
+        guardado = productos.listar()[0]
+        verificar("el producto guarda solo el nombre de la foto", guardado["imagen"] == "coca.jpg"
+                  and storage.ruta_imagen("coca.jpg") is not None, str(guardado.get("imagen")))
+
+    def paso_10v_productos_con_foto(self):
+        # la miniatura se crea en segundo plano: se revisa en el paso siguiente
+        self._foto("17_productos_con_foto")
+
+    def paso_10va_miniatura_e_ir_a_vitrina(self):
+        from kivymd.uix.fitimage import FitImage
+        prod = self._pantalla("productos")
+        verificar("miniatura de la foto en la fila del producto",
+                  any(isinstance(w, FitImage) for w in prod._filas[0][1].walk()))
+        self.root.ir_a("menu_visual")
+        menu = self._pantalla("menu_visual")
+        menu.seg_filtro.elegir("producto")
+
+    def paso_10w_foto_en_vitrina_foto(self):
+        from kivymd.uix.fitimage import FitImage
+        menu = self._pantalla("menu_visual")
+        tarjeta = menu.grid.children[0]
+        verificar("la Vitrina muestra la foto del producto",
+                  any(isinstance(w, FitImage) and w.source for w in tarjeta.foto.children))
+        self._foto("16_vitrina_foto_producto")
+
+    def paso_10x_quitar_foto(self):
+        from models import productos, storage
+        menu = self._pantalla("menu_visual")
+        menu.seg_filtro.elegir("todo")
+        self.root.ir_a("productos")
+        prod = self._pantalla("productos")
+        prod._filas[0][1].dispatch("on_release")
+        verificar("al reabrir la ficha se ve la foto guardada", prod.campo_foto.imagen == "coca.jpg")
+        prod.campo_foto.quitar()
+        prod._guardar()
+        verificar("quitar la foto la desvincula sin borrar el archivo",
+                  productos.listar()[0]["imagen"] is None and storage.ruta_imagen("coca.jpg") is not None)
+
     def paso_11_cerrar_sesion(self):
         self.root.ir_a("inicio")
         self._pantalla("inicio")._cerrar_sesion()

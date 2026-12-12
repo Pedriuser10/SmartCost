@@ -1027,8 +1027,7 @@ tests` y `python3 herramientas/prueba_app.py` a 1280 y 432 px):
 6. Vitrina con productos. Hecha: tarjetas de productos (ícono en vez de foto, margen, precio, costo
    de compra y stock; «Ver ficha» abre el producto) junto a las de preparados, con filtro Todo /
    Preparados / Productos y conteos. Una tarjeta sola ya no se estira a todo el ancho y el ícono
-   de los preparados sin foto queda centrado. Fotos de productos: pendiente, etapa aparte (toca el
-   selector de fotos de Android).
+   de los preparados sin foto queda centrado. Fotos de productos: hechas en la etapa 9.
 7. Mermas y pérdidas (registro con su costo, sin descontar stock). Hecha (2026-12-12):
    `models/mermas.py` (archivo aparte `datos/mermas.json`; un archivo dañado nunca se sobrescribe),
    `services/perdidas.py` (solo lee) y la pantalla Mermas y pérdidas, ya activa en la barra lateral.
@@ -1065,6 +1064,18 @@ tests` y `python3 herramientas/prueba_app.py` a 1280 y 432 px):
    - Es solo local (`usuarios.json`); los roles de Supabase (D1) siguen sin aplicarse.
    Pruebas: `tests/test_roles.py` (14) y pasos 10p a 10t de `herramientas/prueba_app.py`, que borra
    la copia temporal de `usuarios.json` para empezar sin cuentas (nunca el archivo real).
+9. Fotos de productos. Hecha (2026-12-12, pedida por el autor). Foto opcional en la ficha del
+   producto (`views/campo_foto.py`): mismo selector que los preparados (galería del sistema en
+   Android, sin permisos; selector de archivos en el escritorio) y mismo guardado
+   (`models/fotos.py`: enderezada, reducida, sin pisar otra), en la misma carpeta de fotos.
+   `productos.json` guarda solo el nombre del archivo en `imagen` (validado: nunca una ruta).
+   «Quitar foto» la desvincula sin borrar el archivo; eliminar el producto tampoco lo borra.
+   Se ve en la ficha, como miniatura en la fila de Productos y en la tarjeta de la Vitrina (el
+   lector también la ve). Recetas y preparados no se tocó. Pruebas: 5 nuevas en
+   `tests/test_productos.py` y pasos 10u a 10x de `herramientas/prueba_app.py`.
+**Pruebas de interfaz en este PC (2026-12-12):** con la GPU Intel, `prueba_app.py` colgó dos
+veces el controlador i915 y cerró la sesión gráfica. Correrlas siempre con renderizado por
+software, `LIBGL_ALWAYS_SOFTWARE=1` (llvmpipe; más lento, sin riesgo para la GPU), de a una.
 Aviso conocido (existía antes de la etapa 4, visto el 2026-12-12): Kivy registra una vez «Clock: too
 much iteration done before the next frame» durante `herramientas/prueba_app.py`; las verificaciones
 pasan. Revisar en una etapa de rendimiento.

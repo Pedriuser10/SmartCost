@@ -131,6 +131,33 @@ class TestAltasCambiosBajas(Base):
         self.assertEqual([p["nombre"] for p in P.listar()], ["Agua", "galletas", "yogur"])
 
 
+class TestFoto(Base):
+    def test_sin_foto_al_crear(self):
+        self.assertIsNone(P.crear(BEBIDA)["imagen"])
+
+    def test_crear_y_cambiar_la_foto(self):
+        p = P.crear({**BEBIDA, "imagen": "coca.jpg"})
+        self.assertEqual(P.obtener(p["id"])["imagen"], "coca.jpg")
+        P.actualizar(p["id"], {**BEBIDA, "imagen": "coca_1.jpg"})
+        self.assertEqual(P.obtener(p["id"])["imagen"], "coca_1.jpg")
+
+    def test_actualizar_sin_la_clave_conserva_la_foto(self):
+        p = P.crear({**BEBIDA, "imagen": "coca.jpg"})
+        P.actualizar(p["id"], {**BEBIDA, "precio_venta": "1500"})
+        self.assertEqual(P.obtener(p["id"])["imagen"], "coca.jpg")
+
+    def test_quitar_la_foto(self):
+        p = P.crear({**BEBIDA, "imagen": "coca.jpg"})
+        P.actualizar(p["id"], {**BEBIDA, "imagen": ""})
+        self.assertIsNone(P.obtener(p["id"])["imagen"])
+
+    def test_la_foto_es_solo_un_nombre_de_archivo(self):
+        for malo in ("../app.json", "fotos/coca.jpg", "..\\x.png", "..", 5, "a" * 201):
+            with self.assertRaises(P.ErrorProducto, msg=repr(malo)):
+                P.crear({**BEBIDA, "nombre": "x", "imagen": malo})
+        self.assertEqual(P.listar(), [])
+
+
 class TestCalculos(Base):
     def test_margen_igual_que_el_escandallo(self):
         p = {"costo": 650, "precio_venta": 1200}

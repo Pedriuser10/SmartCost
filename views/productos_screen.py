@@ -3,6 +3,7 @@
 Los datos viven en datos/productos.json (models/productos.py). Esta pantalla no toca
 app.json ni el escandallo. Sigue el diseño de Recetas y preparados: tabla en el escritorio,
 tarjetas apiladas en el teléfono, y un diálogo para crear, editar o eliminar.
+Etapa 9 (2026-12-12): foto opcional del producto (views/campo_foto.py), miniatura en la fila.
 """
 from kivy.clock import Clock
 from kivy.core.window import Window
@@ -12,20 +13,23 @@ from kivy.uix.widget import Widget
 from kivymd.uix.boxlayout import MDBoxLayout
 from kivymd.uix.button import MDButton, MDButtonText
 from kivymd.uix.card import MDCard
+from kivymd.uix.fitimage import FitImage
 from kivymd.uix.dialog import MDDialog, MDDialogButtonContainer, MDDialogContentContainer, MDDialogHeadlineText
 from kivymd.uix.label import MDIcon, MDLabel
 from kivymd.uix.screen import MDScreen
 from kivymd.uix.scrollview import MDScrollView
 from kivymd.uix.textfield import MDTextField, MDTextFieldHintText
 
-from models import productos as P
+from models import miniaturas, productos as P, storage
 from services import auth, permisos
 from views import estado, estilo as e
+from views.campo_foto import CampoFoto
 
 ANCHO_TABLA_COMPLETA = dp(900)
 COLUMNAS = [("PRODUCTO", None, "left"), ("COSTO", dp(100), "right"), ("PRECIO DE VENTA", dp(130), "right"),
             ("MARGEN", dp(96), "right"), ("STOCK", dp(150), "right")]
 COLUMNAS_SIN_COSTOS = [("PRODUCTO", None, "left"), ("PRECIO DE VENTA", dp(130), "right"), ("STOCK", dp(150), "right")]
+LADO_MINIATURA = 160  # px: la foto de la fila mide 40 dp
 FILTROS = [("todos", "Todos"), ("alertas", "Stock bajo"), ("perdida", "Con pérdida")]
 
 
@@ -222,12 +226,27 @@ class ProductosScreen(MDScreen):
                 texto = "Ningún producto en este grupo."
             self.tabla.add_widget(e.fila_tabla([e.celda(texto, alin="center", color=e.TEXTO_TENUE)], alto_min=dp(64)))
 
+    def _con_foto(self, p, textos):
+        """Antepone la miniatura de la foto (40 dp) si el producto tiene una."""
+        ruta = storage.ruta_imagen(p.get("imagen"))
+        if not ruta:
+            return textos
+        caja = MDBoxLayout(spacing=dp(10), adaptive_height=True)
+        hueco = MDBoxLayout(size_hint=(None, None), size=(dp(40), dp(40)), radius=[dp(6)],
+                            md_bg_color=e.BORDE_SUAVE, pos_hint={"center_y": 0.5})
+        miniaturas.pedir(ruta, LADO_MINIATURA, lambda r: hueco.add_widget(FitImage(source=r, radius=[dp(6)])))
+        textos.pos_hint = {"center_y": 0.5}
+        caja.add_widget(hueco)
+        caja.add_widget(textos)
+        return caja
+
     def _fila(self, p, compacta):
         m = P.margen(p)
-        nombre = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(2))
-        nombre.add_widget(e.celda(p["nombre"], negrita=True))
+        textos = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(2))
+        textos.add_widget(e.celda(p["nombre"], negrita=True))
         detalle = " · ".join(x for x in (p.get("categoria"), f"por {p.get('unidad_venta') or 'unidad'}") if x)
-        nombre.add_widget(e.celda(detalle, estilo="pequeno", color=e.TEXTO_TENUE))
+        textos.add_widget(e.celda(detalle, estilo="pequeno", color=e.TEXTO_TENUE))
+        nombre = self._con_foto(p, textos)
         pill = e.pildora(e.porcentaje(m), e.tono_margen(m))
         abrir = (lambda p=p: self.abrir_dialogo(p)) if self._edita else None
         if not self._costos:
@@ -299,6 +318,8 @@ class ProductosScreen(MDScreen):
         self.lbl_previa = e.etiqueta("", "pequeno", e.TEXTO)
         self.lbl_error = e.etiqueta("", "pequeno", e.ROJO)
         lista = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(14), padding=(0, dp(4)))
+        self.campo_foto = CampoFoto(v.get("imagen"), avisar=lambda t: setattr(self.lbl_error, "text", t))
+        lista.add_widget(self.campo_foto)
         for campo in self.campos.values():
             lista.add_widget(campo)
         lista.add_widget(self.lbl_previa)
@@ -341,9 +362,9 @@ class ProductosScreen(MDScreen):
         try:
             permisos.exigir(permisos.EDITAR, auth.rol_actual)
             if self._editando:
-                P.actualizar(self._editando["id"], self._datos_formulario())
+                P.actualizar(self._editando["id"], {**self._datos_formulario(), "imagen": self.campo_foto.imagen})
             else:
-                P.crear(self._datos_formulario())
+                P.crear({**self._datos_formulario(), "imagen": self.campo_foto.imagen})
         except (P.ErrorProducto, permisos.SinPermiso) as ex:
             self.lbl_error.text = str(ex)
             return

@@ -1,6 +1,6 @@
 """Vitrina: lo que se vende, con foto, precio y margen (antes «Menú»).
 
-Desde la etapa 6 también muestra los productos de reventa (con ícono: aún no tienen foto) y
+Desde la etapa 6 también muestra los productos de reventa (con su foto desde la etapa 9, o un ícono) y
 un filtro Todo / Preparados / Productos. Los números salen de los mismos cálculos de siempre:
 el escandallo para los preparados y productos.margen para los productos.
 """
@@ -82,7 +82,7 @@ class DishCard(MDCard):
 
 
 class ProductCard(MDCard):
-    """Igual que DishCard, para un producto de reventa: ícono en vez de foto y su stock."""
+    """Igual que DishCard, para un producto de reventa: su foto (o un ícono) y su stock."""
 
     def __init__(self, producto, al_ver, costos=True, edita=True, **kwargs):
         super().__init__(style="outlined", theme_bg_color="Custom", md_bg_color=e.BLANCO, theme_line_color="Custom",
@@ -91,7 +91,12 @@ class ProductCard(MDCard):
         if edita:
             self.bind(on_release=lambda *_: al_ver(producto))
         self.foto = MDBoxLayout(size_hint_y=None, height=dp(160), md_bg_color=e.BORDE_SUAVE, radius=[dp(12), dp(12), 0, 0])
-        self.foto.add_widget(_icono_centrado("package-variant-closed"))
+        ruta = storage.ruta_imagen(producto.get("imagen"))  # foto opcional desde la etapa 9
+        if ruta:
+            miniaturas.pedir(ruta, LADO_FOTO,
+                             lambda r: self.foto.add_widget(FitImage(source=r, radius=[dp(12), dp(12), 0, 0])))
+        else:
+            self.foto.add_widget(_icono_centrado("package-variant-closed"))
         self.add_widget(self.foto)
         self.bind(width=self._proporcion)
 

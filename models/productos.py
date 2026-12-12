@@ -8,6 +8,10 @@ Decisiones del autor (CONTEXTO 8.15, 2026-11-29):
 - Sin IVA, igual que los preparados.
 - El margen usa la misma definición que el escandallo: (precio − costo) / precio × 100,
   y 0 si el precio es 0.
+- Foto (etapa 9, 2026-12-12): `imagen` guarda solo el nombre del archivo, en la misma carpeta
+  de fotos que los preparados (storage.ruta_imagen la resuelve). Si los datos no traen la
+  clave «imagen», la foto guardada no cambia. Eliminar un producto no borra el archivo de la
+  foto (podría usarla otro producto o un preparado).
 
 Si el archivo existe pero no se entiende (JSON dañado o versión desconocida) se avisa con
 ErrorProducto y **no se sobrescribe**: el usuario no pierde lo que había.
@@ -23,6 +27,7 @@ from models import rutas
 NOMBRE_ARCHIVO = "productos.json"
 VERSION = 1
 LARGO_MAXIMO = 80
+LARGO_MAXIMO_IMAGEN = 200
 
 SIN_CONTEO, AGOTADO, BAJO, OK = "sin_conteo", "agotado", "bajo", "ok"
 
@@ -120,7 +125,22 @@ def validar(datos, productos=(), id_propio=None):
         "stock": _numero(datos.get("stock"), "el stock", opcional=True),
         "stock_minimo": _numero(datos.get("stock_minimo"), "el stock mínimo", opcional=True),
     }
+    if "imagen" in datos:
+        limpio["imagen"] = _imagen(datos["imagen"])
     return limpio
+
+
+def _imagen(valor):
+    """Nombre de archivo de la foto, o None. Solo un nombre: nunca una ruta (ni «..»)."""
+    if valor is None or (isinstance(valor, str) and not valor.strip()):
+        return None
+    if not isinstance(valor, str):
+        raise ErrorProducto("La foto no es válida.")
+    nombre = valor.strip()
+    if ("/" in nombre or "\\" in nombre or nombre in (".", "..") or len(nombre) > LARGO_MAXIMO_IMAGEN
+            or "\x00" in nombre):
+        raise ErrorProducto("La foto no es válida.")
+    return nombre
 
 
 # ---------- altas, cambios y bajas ----------
@@ -132,7 +152,7 @@ def _ahora():
 def crear(datos):
     todo = cargar()
     limpio = validar(datos, todo["productos"])
-    producto = {"id": todo["next_id"], **limpio, "imagen": None,
+    producto = {"id": todo["next_id"], "imagen": None, **limpio,
                 "fecha_creacion": _ahora(), "fecha_actualizacion": _ahora()}
     todo["productos"].append(producto)
     todo["next_id"] += 1
