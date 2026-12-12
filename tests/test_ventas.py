@@ -162,3 +162,88 @@ class TestResumen(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestCobroYCodigo(Base):
+    """Integración del Punto de Venta de Ignacio (2026-12-12): medio de pago, descuento y código de barras."""
+
+    def cobrar(self, *pedido, **cobro):
+        return ventas.registrar(list(pedido), "", "", hoy=HOY, usuario="dueno", **cobro)
+
+    def test_descuento_baja_total_neto_y_utilidad(self):
+        r = self.cobrar((V.PRODUCTO, self.coca["id"], "2"), medio_pago=V.TARJETA, descuento="$400")
+        self.assertEqual((r["subtotal"], r["descuento"], r["total"]), ("2400.00", "400.00", "2000.00"))
+        self.assertEqual(D(r["neto"]), (D(2000) / D("1.19")).quantize(C))
+        self.assertEqual(D(r["utilidad"]), D(r["neto"]) - D(1300))
+        self.assertEqual((r["medio_pago"], r["recibido"], r["vuelto"]), (V.TARJETA, None, None))
+        top = ventas.resumen(V.listar())["mas_vendidos"][0]
+        self.assertEqual(top[3], D(2000))                     # el descuento se reparte en lo más vendido
+        self.assertEqual(ventas.resumen(V.listar())["por_medio"], {V.TARJETA: D(2000)})
+
+    def test_efectivo_guarda_el_vuelto(self):
+        r = self.cobrar((V.PRODUCTO, self.coca["id"], "1"), medio_pago=V.EFECTIVO, recibido="5.000")
+        self.assertEqual((r["recibido"], r["vuelto"]), ("5000.00", "3800.00"))
+
+    def test_cobros_invalidos_no_guardan_ni_mueven_stock(self):
+        for cobro in ({"descuento": "3000"}, {"descuento": "-1"}, {"descuento": "abc"},
+                      {"medio_pago": V.EFECTIVO, "recibido": "100"}, {"medio_pago": "cheque"}):
+            with self.assertRaises(V.ErrorVenta, msg=str(cobro)):
+                self.cobrar((V.PRODUCTO, self.coca["id"], "2"), **cobro)
+        self.assertEqual(V.listar(), [])
+        self.assertEqual(self.stock(), 10)
+
+    def test_ventas_antiguas_sin_cobro_se_leen_como_efectivo(self):
+        r = self.vender((V.PRODUCTO, self.coca["id"], "1"))
+        for clave in ("subtotal", "descuento", "medio_pago", "recibido", "vuelto"):
+            r.pop(clave)
+        self.assertEqual((V.medio(r), V.descuento(r), V.subtotal(r)), (V.EFECTIVO, D(0), D(1200)))
+
+    def test_codigo_de_barras_en_producto_y_caja(self):
+        productos.actualizar(self.coca["id"], {**productos.obtener(self.coca["id"]), "codigo_barra": " 7801610 001 "})
+        self.assertEqual(productos.obtener(self.coca["id"])["codigo_barra"], "7801610001")
+        self.assertEqual(productos.por_codigo("7801610001")["id"], self.coca["id"])
+        self.assertIsNone(productos.por_codigo("999"))
+        opcion = next(o for o in ventas.opciones() if o.tipo == V.PRODUCTO)
+        self.assertEqual(opcion.codigo, "7801610001")
+        with self.assertRaises(productos.ErrorProducto):        # no se repite entre productos
+            productos.crear({"nombre": "Sprite", "costo": 600, "precio_venta": 1100, "codigo_barra": "7801610001"})
+        with self.assertRaises(productos.ErrorProducto):
+            productos.crear({"nombre": "Fanta", "costo": 600, "precio_venta": 1100, "codigo_barra": "78/01"})
+        fanta = productos.crear({"nombre": "Fanta", "costo": 600, "precio_venta": 1100, "codigo_barra": ""})
+        self.assertIsNone(fanta["codigo_barra"])
+        sin_clave = {k: v for k, v in productos.obtener(self.coca["id"]).items() if k != "codigo_barra"}
+        productos.actualizar(self.coca["id"], sin_clave)        # sin la clave, el código no cambia
+        self.assertEqual(productos.obtener(self.coca["id"])["codigo_barra"], "7801610001")
+        productos.listar()                                      # el archivo sigue siendo válido
+
+
+class TestDatosDelLocal(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        rutas.configurar(self._tmp.name)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def test_guardar_leer_y_no_sobrescribir_si_esta_danado(self):
+        from services import tienda_service as T
+        self.assertEqual(T.obtener_datos_tienda()["banco"], "")
+        self.assertEqual(T.datos_transferencia(), [])
+        T.guardar_datos_tienda({"titular": "  Local  de prueba ", "banco": "Banco X", "numero_cuenta": "123",
+                                "tipo_cuenta": "Vista", "otra": "no se guarda"})
+        self.assertEqual(T.obtener_datos_tienda()["titular"], "Local de prueba")
+        self.assertIn(("Cuenta", "Vista 123"), T.datos_transferencia())
+        ruta = os.path.join(rutas.datos_dir(), T.NOMBRE_ARCHIVO)
+        self.assertEqual(os.stat(ruta).st_mode & 0o777, 0o600)  # datos bancarios: archivo privado
+        with open(ruta, "w") as f:
+            f.write("{roto")
+        antes = _sha(ruta)
+        with self.assertRaises(T.ErrorTienda):
+            T.guardar_datos_tienda({"titular": "otro"})
+        self.assertEqual(_sha(ruta), antes)
+        self.assertEqual(T.datos_transferencia(), [])
+
+    def test_solo_propietario_y_admin_ven_ajustes(self):
+        quien = {r: permisos.puede_ver("ajustes", r) for r in permisos.ROLES}
+        self.assertEqual(quien, {permisos.PROPIETARIO: True, permisos.ADMINISTRADOR: True,
+                                 permisos.EDITOR: False, permisos.LECTOR: False})

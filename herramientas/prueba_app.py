@@ -628,6 +628,67 @@ class PruebaApp(main.SmartCostApp):
         verificar("anular la venta devuelve el stock y no suma", productos.listar()[0]["stock"] == 0
                   and ven.kpi["total"].text == "$0", f'{productos.listar()[0]["stock"]} / {ven.kpi["total"].text}')
 
+    # ---------- integración del Punto de Venta de Ignacio (2026-12-12) ----------
+
+    def paso_10zha_ajustes_del_local(self):
+        barra = self.root.barra
+        visibles = {i.pantalla for i in barra.lista.children if hasattr(i, "pantalla")}
+        verificar("propietario: la barra muestra «Ajustes del local»", "ajustes" in visibles, str(visibles))
+        self.root.ir_a("ajustes")
+        aju = self._pantalla("ajustes")
+        for clave, texto in (("nombre_tienda", "Local de prueba"), ("titular", "Titular de prueba"),
+                             ("banco", "Banco de prueba"), ("tipo_cuenta", "Vista"), ("numero_cuenta", "123456")):
+            aju.campos[clave].text = texto
+        aju._guardar()
+        verificar("Ajustes guarda los datos del local", "guardados" in aju.lbl_estado.text, aju.lbl_estado.text)
+
+    def paso_10zhaa_ajustes_foto(self):
+        self._foto("24_ajustes_local")
+
+    def paso_10zhb_codigo_de_barras(self):
+        from models import productos
+        self.root.ir_a("productos")
+        prod = self._pantalla("productos")
+        prod._filas[0][1].dispatch("on_release")
+        prod.campos["codigo_barra"].text = "7801234567890"
+        prod._guardar()
+        coca = productos.listar()[0]
+        verificar("la ficha guarda el código de barras", coca["codigo_barra"] == "7801234567890",
+                  str(coca.get("codigo_barra")))
+        anterior, prod.busqueda = prod.busqueda, "7801234567890"
+        verificar("Productos busca por código de barras", prod._visible(coca))
+        prod.busqueda = anterior
+        self.root.ir_a("ventas")  # la foto de la caja va en el paso siguiente: sin navegar en el mismo paso
+
+    def paso_10zhc_caja_escanea_y_cobra(self):
+        ven = self._pantalla("ventas")
+        ven.abrir_caja()
+        verificar("escanear el código agrega el producto", ven.escanear("7801234567890")
+                  and len(ven.filas_carrito) == 1 and ven.campo_buscar.text == "", ven.lbl_error.text)
+        ven.escanear("7801234567890")
+        verificar("escanear de nuevo suma una unidad", ven.lbl_total.text == "Total $2.400", ven.lbl_total.text)
+        verificar("un código desconocido avisa", not ven.escanear("000") and "000" in ven.lbl_error.text)
+        ven.campo_descuento.text = "400"
+        ven.campo_recibido.text = "5000"
+        verificar("descuento y vuelto en efectivo", ven.lbl_total.text == "Total $2.000"
+                  and ven.lbl_cobro.text == "Vuelto $3.000", f"{ven.lbl_total.text} / {ven.lbl_cobro.text}")
+        ven.seg_medio.elegir("transferencia")
+        verificar("transferencia muestra los datos del local", "Banco de prueba" in ven.lbl_cobro.text
+                  and "Vista 123456" in ven.lbl_cobro.text and ven.campo_recibido.disabled, ven.lbl_cobro.text)
+        self._foto("23_caja_cobro")
+
+    def paso_10zhd_caja_guarda_cobro(self):
+        from models import productos, ventas
+        ven = self._pantalla("ventas")
+        ven._guardar()
+        r = ventas.listar()[0]
+        verificar("la venta guarda medio de pago y descuento", r["medio_pago"] == "transferencia"
+                  and r["descuento"] == "400.00" and r["total"] == "2000.00" and r["recibido"] is None,
+                  f'{r["medio_pago"]} / {r["descuento"]} / {r["total"]}')
+        verificar("la venta escaneada descuenta el stock", productos.listar()[0]["stock"] == -2,
+                  str(productos.listar()[0]["stock"]))
+        verificar("la tabla muestra el medio de pago", ven.kpi["total"].text == "$2.000")
+
     def paso_10zi_editor_no_vende(self):
         self._entrar("cocinero", "Cocina#2026x")
         ini = self._pantalla("inicio")
@@ -648,6 +709,10 @@ class PruebaApp(main.SmartCostApp):
         tarjetas = [t for t in menu.grid.children if hasattr(t, "acciones")]
         verificar("editor: la vitrina no muestra «Eliminar»", tarjetas
                   and not any(isinstance(t.acciones, MDBoxLayout) for t in tarjetas), str(len(tarjetas)))
+        visibles = {i.pantalla for i in self.root.barra.lista.children if hasattr(i, "pantalla")}
+        self.root.ir_a("ajustes")
+        verificar("editor: no ve ni abre «Ajustes del local»", "ajustes" not in visibles
+                  and self.root.current != "ajustes", self.root.current)
 
     def paso_10zk_propietario_vitrina_eliminar(self):
         self._entrar("chef_prueba", CLAVE)

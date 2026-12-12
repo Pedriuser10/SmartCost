@@ -13,14 +13,23 @@ Decisiones del autor:
 - Archivo aparte, <user_data_dir>/datos/ventas.json, con escritura atómica. Si existe pero no
   se entiende se avisa con ErrorVenta y **no se sobrescribe**. Montos como texto decimal.
 
+Medio de pago y descuento (integración del Punto de Venta de Ignacio, 2026-12-12):
+- `medio_pago`: efectivo, transferencia o tarjeta. En efectivo se puede anotar lo recibido y
+  se guarda el vuelto.
+- `descuento`: monto con IVA que se rebaja de la boleta (entre 0 y el subtotal). El total, el
+  neto, el IVA y la utilidad se calculan sobre lo cobrado (subtotal − descuento); las líneas
+  guardan el precio de lista.
+- Las ventas guardadas antes no traen estas claves: se leen como efectivo, sin descuento.
+
 Este módulo solo guarda registros; el stock lo mueve services/ventas.py.
 """
 import json
 import os
 from datetime import datetime
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from models import mermas, rutas
+from models.productos import _a_decimal
 
 NOMBRE_ARCHIVO = "ventas.json"
 VERSION = 1
@@ -28,6 +37,8 @@ LARGO_NOTA = 200
 MAX_LINEAS = 50
 
 PRODUCTO, PREPARADO = "producto", "preparado"
+EFECTIVO, TRANSFERENCIA, TARJETA = "efectivo", "transferencia", "tarjeta"
+MEDIOS = {EFECTIVO: "Efectivo", TRANSFERENCIA: "Transferencia", TARJETA: "Tarjeta"}
 TIPOS = (PRODUCTO, PREPARADO)
 
 _CENTAVOS = Decimal("0.01")
@@ -103,8 +114,50 @@ def limpiar_nota(nota):
     return nota
 
 
+def leer_dinero(valor, campo, opcional=True):
+    """Monto a la chilena ("$1.000"), mayor o igual a 0. Vacío → None si es opcional."""
+    if valor is None or (isinstance(valor, str) and not valor.strip()):
+        if opcional:
+            return None
+        raise ErrorVenta(f"Falta {campo}.")
+    try:
+        d = _a_decimal(valor) if isinstance(valor, str) else Decimal(str(valor))
+    except InvalidOperation:
+        d = None
+    if d is None or not d.is_finite() or d < 0:
+        raise ErrorVenta(f"{campo.capitalize()} debe ser un número mayor o igual a cero.")
+    return d.quantize(_CENTAVOS)
+
+
+def cobro(subtotal, medio_pago=EFECTIVO, descuento=None, recibido=None):
+    """Valida el cobro. Devuelve (medio, descuento, total, recibido, vuelto). Lanza ErrorVenta."""
+    if medio_pago not in MEDIOS:
+        raise ErrorVenta("Elige cómo te pagan: efectivo, transferencia o tarjeta.")
+    descuento = leer_dinero(descuento, "el descuento") or Decimal(0)
+    if descuento > subtotal:
+        raise ErrorVenta("El descuento no puede ser mayor que el total.")
+    total = Decimal(subtotal) - descuento
+    recibido = leer_dinero(recibido, "el monto recibido") if medio_pago == EFECTIVO else None
+    if recibido is not None and recibido < total:
+        raise ErrorVenta("Lo recibido no alcanza para pagar el total.")
+    vuelto = recibido - total if recibido is not None else None
+    return medio_pago, descuento, total, recibido, vuelto
+
+
 def dinero(registro, campo):
     return Decimal(registro[campo])
+
+
+def medio(registro):
+    return registro.get("medio_pago") or EFECTIVO
+
+
+def descuento(registro):
+    return Decimal(registro.get("descuento") or 0)
+
+
+def subtotal(registro):
+    return Decimal(registro.get("subtotal") or registro["total"])
 
 
 # ---------- altas y anulación ----------
@@ -132,13 +185,14 @@ def linea(tipo, item_id, nombre, unidad, cantidad, precio_unitario, costo_unitar
     }
 
 
-def crear(lineas, fecha, nota, neto_de, usuario=None):
+def crear(lineas, fecha, nota, neto_de, usuario=None, medio_pago=EFECTIVO, descuento=None, recibido=None):
     """Guarda la venta. `neto_de(total)` quita el IVA (services/impuestos.neto)."""
     if not lineas:
         raise ErrorVenta("Agrega al menos un producto o preparado.")
     if len(lineas) > MAX_LINEAS:
         raise ErrorVenta(f"Una venta puede tener hasta {MAX_LINEAS} líneas.")
-    total = sum((Decimal(l["total"]) for l in lineas), Decimal(0))
+    subtotal_ = sum((Decimal(l["total"]) for l in lineas), Decimal(0))
+    medio_pago, descuento, total, recibido, vuelto = cobro(subtotal_, medio_pago, descuento, recibido)
     costo = sum((Decimal(l["costo_total"]) for l in lineas), Decimal(0))
     neto = Decimal(neto_de(total)).quantize(_CENTAVOS)
     todo = cargar()
@@ -148,6 +202,9 @@ def crear(lineas, fecha, nota, neto_de, usuario=None):
         "iva": str((total - neto).quantize(_CENTAVOS)), "costo": str(costo.quantize(_CENTAVOS)),
         "utilidad": str((neto - costo).quantize(_CENTAVOS)),
         "aproximado": any(l["aproximado"] for l in lineas), "nota": nota, "usuario": usuario,
+        "subtotal": str(subtotal_.quantize(_CENTAVOS)), "descuento": str(descuento.quantize(_CENTAVOS)),
+        "medio_pago": medio_pago, "recibido": None if recibido is None else str(recibido),
+        "vuelto": None if vuelto is None else str(vuelto.quantize(_CENTAVOS)),
         "anulada": False, "fecha_anulacion": None, "anulada_por": None, "fecha_creacion": _ahora(),
     }
     todo["registros"].append(registro)

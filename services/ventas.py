@@ -25,6 +25,7 @@ class Opcion:
     costo: Decimal           # neto, por unidad
     aproximado: bool = False
     stock: object = None     # productos: stock contado o None
+    codigo: str = None       # productos: código de barras, si tiene
 
 
 def _d(valor):
@@ -38,7 +39,8 @@ def opciones():
     except productos.ErrorProducto as ex:
         raise V.ErrorVenta(str(ex)) from None
     lista = [Opcion(V.PRODUCTO, p["id"], p["nombre"], p.get("unidad_venta") or "unidad", _d(p["precio_venta"]),
-                    productos.costo_promedio(p), stock=p.get("stock")) for p in prods]
+                    productos.costo_promedio(p), stock=p.get("stock"), codigo=p.get("codigo_barra"))
+             for p in prods]
     for p in storage.get_platos():
         r = escandallo.calcular(p)
         lista.append(Opcion(V.PREPARADO, p["id"], p["nombre"], "porción", _d(p["precio_venta"]), r.costo,
@@ -67,11 +69,14 @@ def calcular(pedido, disponibles=None):
     return lineas
 
 
-def totales(lineas):
-    total = sum((Decimal(l["total"]) for l in lineas), Decimal(0))
+def totales(lineas, descuento=None):
+    """Totales de una venta sin guardar. Con descuento inválido lanza ErrorVenta."""
+    subtotal = sum((Decimal(l["total"]) for l in lineas), Decimal(0))
+    _medio, descuento, total, _r, _v = V.cobro(subtotal, V.EFECTIVO, descuento)
     costo = sum((Decimal(l["costo_total"]) for l in lineas), Decimal(0))
     neto = impuestos.neto(total)
-    return {"total": total, "neto": neto, "iva": total - neto, "costo": costo, "utilidad": neto - costo}
+    return {"subtotal": subtotal, "descuento": descuento, "total": total, "neto": neto, "iva": total - neto,
+            "costo": costo, "utilidad": neto - costo}
 
 
 def _mover(lineas, signo):
@@ -87,12 +92,13 @@ def _mover(lineas, signo):
     return movidas
 
 
-def registrar(pedido, fecha="", nota="", hoy=None, usuario=None):
+def registrar(pedido, fecha="", nota="", hoy=None, usuario=None, medio_pago=V.EFECTIVO, descuento=None,
+              recibido=None):
     """pedido: [(tipo, id, cantidad)]. Guarda la venta y descuenta el stock. Lanza ErrorVenta."""
     fecha = V.leer_fecha(fecha, hoy)
     nota = V.limpiar_nota(nota)
     lineas = calcular(pedido)
-    registro = V.crear(lineas, fecha, nota, impuestos.neto, usuario)
+    registro = V.crear(lineas, fecha, nota, impuestos.neto, usuario, medio_pago, descuento, recibido)
     movidas = []
     try:
         for l in lineas:
@@ -124,13 +130,18 @@ def resumen(registros):
     vigentes = [r for r in registros if not r["anulada"]]
     suma = {c: sum((V.dinero(r, c) for r in vigentes), Decimal(0)) for c in ("total", "neto", "iva", "costo", "utilidad")}
     por_item = defaultdict(lambda: [None, Decimal(0), Decimal(0), Decimal(0), ""])  # nombre, cantidad, total, utilidad, unidad
+    por_medio = defaultdict(lambda: Decimal(0))
     for r in vigentes:
+        por_medio[V.medio(r)] += V.dinero(r, "total")
+        sub = V.subtotal(r)
+        factor = V.dinero(r, "total") / sub if sub > 0 else Decimal(1)  # el descuento se reparte
         for l in r["lineas"]:
             item = por_item[(l["tipo"], l["item_id"])]
-            neto_linea = impuestos.neto(Decimal(l["total"]))
+            cobrado = Decimal(l["total"]) * factor
+            neto_linea = impuestos.neto(cobrado)
             item[0] = item[0] or l["nombre"]
             item[1] += Decimal(l["cantidad"])
-            item[2] += Decimal(l["total"])
+            item[2] += cobrado
             item[3] += neto_linea - Decimal(l["costo_total"])
             item[4] = l["unidad"]
     mas_vendidos = sorted(((tipo, *datos) for (tipo, _id), datos in por_item.items()), key=lambda t: (-t[3], t[1].lower()))
@@ -141,4 +152,6 @@ def resumen(registros):
         "ticket_promedio": suma["total"] / len(vigentes) if vigentes else None,
         "mas_vendidos": mas_vendidos[:5],       # [(tipo, nombre, cantidad, total, utilidad, unidad)]
         "aproximadas": sum(1 for r in vigentes if r.get("aproximado")),
+        "por_medio": dict(por_medio),           # {medio: total cobrado}
+        "descuentos": sum((V.descuento(r) for r in vigentes), Decimal(0)),
     }

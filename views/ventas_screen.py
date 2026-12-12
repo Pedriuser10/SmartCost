@@ -3,10 +3,15 @@
 La caja arma una venta con productos y preparados (tocar uno lo agrega; − y + cambian la
 cantidad). Los precios incluyen IVA; la utilidad se calcula sobre el neto (services/ventas.py).
 Registran y anulan solo propietario y administrador; el editor ve la pantalla sin vender.
+
+Del Punto de Venta de Ignacio (integrado el 2026-12-12): escanear un código de barras con un
+lector tipo pistola (escribe el código y Enter) agrega el producto; se elige el medio de pago
+(efectivo con vuelto, transferencia con los datos del local, tarjeta) y un descuento.
 """
 from datetime import date
 from decimal import Decimal
 
+from kivy.clock import Clock
 from kivy.core.window import Window
 from kivy.metrics import dp
 from kivymd.uix.boxlayout import MDBoxLayout
@@ -18,7 +23,7 @@ from kivymd.uix.scrollview import MDScrollView
 from kivymd.uix.textfield import MDTextField, MDTextFieldHintText
 
 from models import mermas as M, productos as P, ventas as V
-from services import auth, perdidas, permisos, ventas
+from services import auth, perdidas, permisos, tienda_service, ventas
 from views import estado, estilo as e
 from views.mermas_screen import cantidad
 
@@ -186,6 +191,7 @@ class VentasScreen(MDScreen):
         anulada = r["anulada"]
         color = e.GRIS if anulada else e.TITULO
         cuando = f"{M.fecha_texto(r['fecha'])} {r.get('hora', '')}".strip()
+        medio = V.MEDIOS[V.medio(r)]
         total = e.pesos(V.dinero(r, "total"))
         utilidad = "Anulada" if anulada else _utilidad(r)
         color_uti = e.GRIS if anulada else (e.VERDE if V.dinero(r, "utilidad") >= 0 else e.ROJO)
@@ -194,12 +200,12 @@ class VentasScreen(MDScreen):
             textos = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(2))
             textos.add_widget(e.celda(total, negrita=True, color=color))
             textos.add_widget(e.celda(_detalle(r), estilo="pequeno", color=e.TEXTO))
-            textos.add_widget(e.celda(cuando, estilo="pequeno", color=e.TEXTO_TENUE))
+            textos.add_widget(e.celda(f"{cuando} · {medio}", estilo="pequeno", color=e.TEXTO_TENUE))
             return e.fila_tabla([textos, e.celda(utilidad, dp(100), "right", negrita=True, color=color_uti)], abrir,
                                 relleno=dp(14))
         return e.fila_tabla([
             e.celda(cuando, COLUMNAS[0][1], color=color),
-            e.celda(_detalle(r), color=color),
+            e.celda(f"{_detalle(r)} · {medio}", color=color),
             e.celda(total, COLUMNAS[2][1], "right", negrita=True, color=color),
             e.celda(utilidad, COLUMNAS[3][1], "right", negrita=True, color=color_uti),
         ], abrir, alto_min=dp(52))
@@ -218,8 +224,9 @@ class VentasScreen(MDScreen):
             self.lbl_error.text = str(ex)
         self._por_clave = {(o.tipo, o.id): o for o in self._opciones}
         lista = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(10), padding=(0, dp(4)))
-        self.campo_buscar = MDTextField(MDTextFieldHintText(text="Buscar producto o preparado"))
-        self.campo_buscar.bind(text=lambda *_: self._pintar_opciones())
+        self.campo_buscar = MDTextField(MDTextFieldHintText(text="Buscar o escanear código de barras"))
+        self.campo_buscar.bind(text=lambda *_: self._pintar_opciones(),
+                               on_text_validate=lambda *_: self.escanear(self.campo_buscar.text))
         lista.add_widget(self.campo_buscar)
         self.caja_opciones = MDBoxLayout(orientation="vertical", adaptive_height=True)
         lista.add_widget(self.caja_opciones)
@@ -230,6 +237,18 @@ class VentasScreen(MDScreen):
         self.lbl_desglose = e.etiqueta("", "pequeno", e.TEXTO)
         lista.add_widget(self.lbl_total)
         lista.add_widget(self.lbl_desglose)
+        lista.add_widget(e.etiqueta("COBRO", "etiqueta", e.TEXTO_TENUE, negrita=True))
+        self.medio = V.EFECTIVO
+        self.seg_medio = e.Segmentado(None, list(V.MEDIOS.items()), self._elegir_medio, activo=V.EFECTIVO)
+        lista.add_widget(self.seg_medio)
+        self.campo_descuento = MDTextField(MDTextFieldHintText(text="Descuento en $ (opcional)"))
+        self.campo_recibido = MDTextField(MDTextFieldHintText(text="Recibes en efectivo (opcional, para el vuelto)"))
+        for campo in (self.campo_descuento, self.campo_recibido):
+            campo.bind(text=lambda *_: self._pintar_carrito())
+        self.lbl_cobro = e.etiqueta("", "pequeno", e.TEXTO)
+        lista.add_widget(self.campo_descuento)
+        lista.add_widget(self.campo_recibido)
+        lista.add_widget(self.lbl_cobro)
         self.campo_fecha = MDTextField(MDTextFieldHintText(text="Fecha (día-mes-año)"),
                                        text=date.today().strftime("%d-%m-%Y"))
         self.campo_nota = MDTextField(MDTextFieldHintText(text="Nota (opcional)"))
@@ -253,7 +272,7 @@ class VentasScreen(MDScreen):
 
     def _pintar_opciones(self):
         q = self.campo_buscar.text.strip().lower()
-        coinciden = [o for o in self._opciones if q in o.nombre.lower()]
+        coinciden = [o for o in self._opciones if q in o.nombre.lower() or (o.codigo and q == o.codigo.lower())]
         self.caja_opciones.clear_widgets()
         self.filas_opcion = []
         for o in coinciden[:OPCIONES_VISIBLES]:
@@ -277,6 +296,42 @@ class VentasScreen(MDScreen):
                                                                estilo="pequeno", color=e.TEXTO_TENUE)],
                                                        alto_min=dp(32), relleno=dp(8)))
 
+    def escanear(self, texto):
+        """Enter en el buscador (lo manda el lector): un código exacto agrega el producto y limpia."""
+        codigo = "".join(str(texto or "").split())
+        if not codigo:
+            return False
+        o = next((x for x in self._opciones if x.codigo and x.codigo.lower() == codigo.lower()), None)
+        if o is None:
+            coinciden = [x for x in self._opciones if codigo.lower() in x.nombre.lower()]
+            if len(coinciden) == 1:   # Enter con una sola coincidencia por nombre también la agrega
+                o = coinciden[0]
+        if o is None:
+            self.lbl_error.text = f"No hay un producto con el código «{codigo}». Asígnalo en su ficha de Productos."
+            return False
+        self.agregar(o)
+        self.campo_buscar.text = ""
+        Clock.schedule_once(lambda *_: setattr(self.campo_buscar, "focus", True), 0)  # listo para el siguiente
+        return True
+
+    def _elegir_medio(self, clave):
+        self.medio = clave
+        self.campo_recibido.disabled = clave != V.EFECTIVO
+        self.campo_recibido.opacity = 1 if clave == V.EFECTIVO else 0.4
+        self._pintar_carrito()
+
+    def _cobro_texto(self, total):
+        """Vuelto en efectivo o datos de la cuenta en transferencia. Lanza ErrorVenta."""
+        if self.medio == V.EFECTIVO:
+            *_, recibido, vuelto = V.cobro(total, V.EFECTIVO, None, self.campo_recibido.text)
+            return f"Vuelto {e.pesos(vuelto)}" if recibido is not None else ""
+        if self.medio == V.TRANSFERENCIA:
+            filas = tienda_service.datos_transferencia()
+            if not filas:
+                return "Sin datos de transferencia: anótalos en Ajustes del local."
+            return "Transferir a " + " · ".join(f"{t}: {v}" for t, v in filas)
+        return "Cobro con tarjeta en tu terminal de pago."
+
     def agregar(self, opcion, cuanto=1):
         clave = (opcion.tipo, opcion.id)
         nueva = self.carrito.get(clave, Decimal(0)) + Decimal(cuanto)
@@ -292,9 +347,9 @@ class VentasScreen(MDScreen):
         caja.clear_widgets()
         self.filas_carrito = []
         if not self.carrito:
-            caja.add_widget(e.etiqueta("Toca un producto o preparado de la lista para agregarlo.", "pequeno",
+            caja.add_widget(e.etiqueta("Toca un producto o preparado de la lista, o escanea su código.", "pequeno",
                                        e.TEXTO_TENUE))
-            self.lbl_total.text, self.lbl_desglose.text = "Total $0", ""
+            self.lbl_total.text, self.lbl_desglose.text, self.lbl_cobro.text = "Total $0", "", ""
             return
         pedido = [(t, i, c) for (t, i), c in self.carrito.items()]
         try:
@@ -326,9 +381,17 @@ class VentasScreen(MDScreen):
                 avisos.append(f"{o.nombre} quedará con stock {cantidad(Decimal(str(o.stock)) - Decimal(l['cantidad']))}")
             if o.aproximado:
                 avisos.append(f"{o.nombre}: costo aproximado (unidades sin confirmar)")
-        t = ventas.totales(lineas)
+        try:
+            t = ventas.totales(lineas, self.campo_descuento.text)
+            self.lbl_cobro.text = self._cobro_texto(t["total"])
+            self.lbl_cobro.text_color = e.TEXTO
+        except V.ErrorVenta as ex:
+            t = ventas.totales(lineas)
+            self.lbl_cobro.text, self.lbl_cobro.text_color = str(ex), e.ROJO
         self.lbl_total.text = f"Total {e.pesos(t['total'])}"
         partes = [f"IVA incluido {e.pesos(t['iva'])}", f"utilidad {e.pesos(t['utilidad'])}"]
+        if t["descuento"]:
+            partes.insert(0, f"subtotal {e.pesos(t['subtotal'])} − descuento {e.pesos(t['descuento'])}")
         self.lbl_desglose.text = " · ".join(partes) + ("\n" + "\n".join(avisos) if avisos else "")
         self.lbl_desglose.text_color = e.ROJO if t["utilidad"] < 0 else e.TEXTO
 
@@ -336,7 +399,9 @@ class VentasScreen(MDScreen):
         try:
             permisos.exigir(permisos.VENDER, auth.rol_actual)
             pedido = [(t, i, c) for (t, i), c in self.carrito.items()]
-            ventas.registrar(pedido, self.campo_fecha.text, self.campo_nota.text, usuario=auth.usuario_actual)
+            recibido = self.campo_recibido.text if self.medio == V.EFECTIVO else None
+            ventas.registrar(pedido, self.campo_fecha.text, self.campo_nota.text, usuario=auth.usuario_actual,
+                             medio_pago=self.medio, descuento=self.campo_descuento.text, recibido=recibido)
         except (V.ErrorVenta, P.ErrorProducto, permisos.SinPermiso) as ex:
             self.lbl_error.text = str(ex)
             return
@@ -360,12 +425,19 @@ class VentasScreen(MDScreen):
             caja.add_widget(e.fila_tabla([textos, e.celda(e.pesos(Decimal(l["total"])), dp(96), "right")],
                                          alto_min=dp(40), relleno=dp(4)))
         caja.add_widget(e.separador())
-        for etiqueta, campo in (("Total (con IVA)", "total"), ("IVA", "iva"), ("Neto", "neto"), ("Costo", "costo"),
-                                ("Utilidad", "utilidad")):
+        montos = [("Total (con IVA)", V.dinero(r, "total")), ("IVA", V.dinero(r, "iva")), ("Neto", V.dinero(r, "neto")),
+                  ("Costo", V.dinero(r, "costo")), ("Utilidad", V.dinero(r, "utilidad"))]
+        if V.descuento(r):
+            montos[:0] = [("Subtotal", V.subtotal(r)), ("Descuento", -V.descuento(r))]
+        for etiqueta, monto in montos:
             caja.add_widget(e.fila_tabla([e.celda(etiqueta, color=e.TEXTO),
-                                          e.celda(e.pesos(V.dinero(r, campo)), dp(110), "right",
-                                                  negrita=campo in ("total", "utilidad"))],
+                                          e.celda(e.pesos(monto), dp(110), "right",
+                                                  negrita=etiqueta in ("Total (con IVA)", "Utilidad"))],
                                          alto_min=dp(30), relleno=dp(4)))
+        pago = f"Pago: {V.MEDIOS[V.medio(r)]}"
+        if r.get("recibido") is not None:
+            pago += f" · recibido {e.pesos(V.dinero(r, 'recibido'))} · vuelto {e.pesos(V.dinero(r, 'vuelto'))}"
+        caja.add_widget(e.etiqueta(pago, "pequeno", e.TEXTO))
         if r.get("nota"):
             caja.add_widget(e.etiqueta(f"Nota: {r['nota']}", "pequeno", e.TEXTO))
         if r["anulada"]:

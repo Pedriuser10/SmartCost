@@ -45,7 +45,8 @@ _MENSAJES = {
 
 # Pantallas a las que entra el lector (las demás muestran costos o sirven para modificar)
 PANTALLAS_LECTOR = {"login", "inicio", "productos", "menu_visual", "acerca_de"}
-PANTALLAS_GESTION = {"usuarios"}
+# Ajustes del local (datos bancarios para cobrar por transferencia): solo propietario y admin
+PANTALLAS_GESTION = {"usuarios", "ajustes"}
 
 
 class SinPermiso(PermissionError):

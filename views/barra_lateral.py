@@ -42,6 +42,7 @@ GRUPOS = [
         ("confirmar_unidades", "Unidades", "scale-balance"),
         ("mis_plantillas", "Plantillas", "file-document-outline"),
         ("usuarios", "Usuarios", "account-group-outline"),
+        ("ajustes", "Ajustes del local", "cog-outline"),
         ("acerca_de", "Acerca de", "information-outline"),
     ]),
 ]

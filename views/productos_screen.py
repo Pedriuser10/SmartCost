@@ -201,7 +201,8 @@ class ProductosScreen(MDScreen):
 
     def _visible(self, p):
         q = self.busqueda
-        if q and q not in p["nombre"].lower() and q not in (p.get("categoria") or "").lower():
+        if (q and q not in p["nombre"].lower() and q not in (p.get("categoria") or "").lower()
+                and q != (p.get("codigo_barra") or "").lower()):  # también por código de barras
             return False
         if self.filtro == "alertas":
             return P.estado_stock(p) in (P.BAJO, P.AGOTADO)
@@ -316,6 +317,8 @@ class ProductosScreen(MDScreen):
             "precio_venta": self._campo("Precio de venta (con IVA)", _texto_campo(v.get("precio_venta"))),
             "stock": self._campo("Stock contado (vacío si no lo cuentas)", _texto_campo(v.get("stock"))),
             "stock_minimo": self._campo("Avisar cuando queden (opcional)", _texto_campo(v.get("stock_minimo"))),
+            # integración con el Punto de Venta de Ignacio: el lector tipo pistola escribe el código aquí
+            "codigo_barra": self._campo("Código de barras (opcional, escanéalo aquí)", v.get("codigo_barra") or ""),
         }
         self.lbl_previa = e.etiqueta("", "pequeno", e.TEXTO)
         self.lbl_error = e.etiqueta("", "pequeno", e.ROJO)

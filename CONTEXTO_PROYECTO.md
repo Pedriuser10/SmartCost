@@ -1115,6 +1115,25 @@ tests` y `python3 herramientas/prueba_app.py` a 1280 y 432 px):
    (descuento), medios de pago, configuración del IVA.
    Pruebas: `tests/test_ventas.py` (14) y pasos 10zd a 10zi de `herramientas/prueba_app.py`; se
    ajustaron 4 pruebas y 4 verificaciones de interfaz que esperaban márgenes sin IVA.
+12. Integración del Punto de Venta de Ignacio (commit 6733d9c de `main`, 2026-12-12; autorizada
+   por el autor). Rama `integracion/pos-ignacio`, fusión de `main` sobre la etapa 11. Se
+   conservó la pantalla Ventas (IVA, costo, utilidad, roles, anulación) y se le sumó lo de
+   Ignacio:
+   - **Código de barras** opcional en cada producto (`codigo_barra`, sin repetirse; la ficha y
+     la búsqueda de Productos lo usan). En la caja, el lector tipo pistola escribe el código y
+     Enter: el producto se agrega solo.
+   - **Medio de pago** (efectivo con vuelto, transferencia, tarjeta) y **descuento** por venta.
+     Total, neto, IVA y utilidad se calculan sobre lo cobrado; las ventas antiguas se leen como
+     efectivo sin descuento.
+   - **Ajustes del local** (nombre y datos para cobrar por transferencia) en
+     `datos/datos_tienda.json`, privado y con escritura atómica; solo propietario y admin.
+   Se dejó fuera, a propósito: la segunda base SQLite del Punto de Venta (`pos_service.py`,
+   `ventas_pos_screen.py` y sus funciones en `models/db.py`), porque duplicaba el stock y la
+   regla sigue siendo no migrar los JSON a SQLite todavía; la escritura de `productos.json`
+   como lista (dejaba el archivo ilegible); ocultar Ingredientes, «Confirmar unidades»,
+   Plantillas, Acerca de y «Avisar cuando queden»; vaciar las recetas de ejemplo; y el botón
+   flotante «atrás» (queda para revisarlo con Ignacio). Siguen en la historia de git.
+   Pruebas: 7 nuevas en `tests/test_ventas.py` y pasos 10zha a 10zhd de `herramientas/prueba_app.py`.
 **Pruebas de interfaz en este PC (2026-12-12):** con la GPU Intel, `prueba_app.py` colgó dos
 veces el controlador i915 y cerró la sesión gráfica. Correrlas siempre con renderizado por
 software, `LIBGL_ALWAYS_SOFTWARE=1` (llvmpipe; más lento, sin riesgo para la GPU), de a una.

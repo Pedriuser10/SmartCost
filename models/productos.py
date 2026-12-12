@@ -13,6 +13,10 @@ Decisiones del autor (CONTEXTO 8.15, 2026-11-29):
   clave «imagen», la foto guardada no cambia. Eliminar un producto no borra el archivo de la
   foto (podría usarla otro producto o un preparado).
 
+- Código de barras (integración del Punto de Venta de Ignacio, 2026-12-12): `codigo_barra` es
+  opcional (None = sin código), sin espacios, de hasta 64 letras, números o guiones, y no se
+  repite entre productos. Igual que la foto: si los datos no traen la clave, no cambia.
+
 Inventario y compras (etapa 10, 2026-12-12; decisiones del autor, siguiendo 8.14):
 - Una compra suma al stock (si no había conteo, el stock parte con la compra) y el costo del
   producto pasa a ser el de la **última compra** (costo de reposición), salvo que la compra
@@ -137,7 +141,38 @@ def validar(datos, productos=(), id_propio=None):
     }
     if "imagen" in datos:
         limpio["imagen"] = _imagen(datos["imagen"])
+    if "codigo_barra" in datos:
+        codigo = limpio["codigo_barra"] = _codigo_barra(datos["codigo_barra"])
+        otro = codigo and next((p for p in productos if p.get("codigo_barra") == codigo and p["id"] != id_propio), None)
+        if otro:
+            raise ErrorProducto(f"El código {codigo} ya es de «{otro['nombre']}».")
     return limpio
+
+
+LARGO_MAXIMO_CODIGO = 64
+
+
+def _codigo_barra(valor):
+    """Código de barras limpio o None. Los lectores tipo pistola lo «escriben» como un teclado."""
+    if valor is None:
+        return None
+    codigo = "".join(str(valor).split())
+    if not codigo:
+        return None
+    if len(codigo) > LARGO_MAXIMO_CODIGO or not all(c.isalnum() or c in "-_." for c in codigo):
+        raise ErrorProducto(f"El código de barras admite hasta {LARGO_MAXIMO_CODIGO} letras, números o guiones.")
+    return codigo
+
+
+def por_codigo(codigo):
+    """El producto con ese código de barras, o None."""
+    try:
+        codigo = _codigo_barra(codigo)
+    except ErrorProducto:
+        return None
+    if not codigo:
+        return None
+    return next((p for p in cargar()["productos"] if p.get("codigo_barra") == codigo), None)
 
 
 def _imagen(valor):
@@ -162,7 +197,7 @@ def _ahora():
 def crear(datos):
     todo = cargar()
     limpio = validar(datos, todo["productos"])
-    producto = {"id": todo["next_id"], "imagen": None, **limpio,
+    producto = {"id": todo["next_id"], "imagen": None, "codigo_barra": None, **limpio,
                 "fecha_creacion": _ahora(), "fecha_actualizacion": _ahora()}
     todo["productos"].append(producto)
     todo["next_id"] += 1
