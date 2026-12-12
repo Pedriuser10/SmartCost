@@ -7,7 +7,7 @@ editan datos siguen llamando a su refrescar() directamente, como siempre.
 """
 import os
 
-from models import confirmaciones, productos, rutas
+from models import confirmaciones, mermas, productos, rutas
 
 
 def _marca(ruta):
@@ -19,9 +19,9 @@ def _marca(ruta):
 
 
 def firma():
-    """Cambia cada vez que se guarda app.json, las confirmaciones, los productos o una foto."""
+    """Cambia cada vez que se guarda app.json, las confirmaciones, los productos, las mermas o una foto."""
     return (_marca(rutas.archivo_app()), _marca(confirmaciones.archivo()), _marca(productos.archivo()),
-            _marca(rutas.imagenes_dir()))
+            _marca(mermas.archivo()), _marca(rutas.imagenes_dir()))
 
 
 class Recordar:

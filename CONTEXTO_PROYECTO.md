@@ -1029,7 +1029,17 @@ tests` y `python3 herramientas/prueba_app.py` a 1280 y 432 px):
    Preparados / Productos y conteos. Una tarjeta sola ya no se estira a todo el ancho y el ícono
    de los preparados sin foto queda centrado. Fotos de productos: pendiente, etapa aparte (toca el
    selector de fotos de Android).
-7. Mermas y pérdidas (registro con su costo, sin descontar stock).
+7. Mermas y pérdidas (registro con su costo, sin descontar stock). Hecha (2026-12-12):
+   `models/mermas.py` (archivo aparte `datos/mermas.json`; un archivo dañado nunca se sobrescribe),
+   `services/perdidas.py` (solo lee) y la pantalla Mermas y pérdidas, ya activa en la barra lateral.
+   Se registra un producto (costo de compra), un preparado (costo del escandallo por porción;
+   «≈ aproximado» si tiene unidades sin confirmar) o un ingrediente (solo con la unidad confirmada,
+   costo por unidad de receta y sin la merma al preparar D5). Cada registro guarda una copia del
+   costo del día: si cambia un precio, las pérdidas pasadas no cambian. Al corregir solo cambian
+   cantidad, motivo, fecha y nota. Motivos: vencido, roto o dañado, mal preparado o devuelto,
+   consumo interno, faltante o robo, otro. Períodos: este mes, mes anterior, todo. Todos los
+   usuarios pueden registrar (hasta definir roles). No se agregó indicador al Inicio (pendiente de
+   decisión del autor).
 
 Pendiente de definir con el autor (2026-12-05): **roles en la app**. Hoy todos los usuarios ven
 lo mismo, como un administrador. El esquema de Supabase ya tiene propietario, administrador y

@@ -107,7 +107,8 @@ class PruebaApp(main.SmartCostApp):
                   and nombres.get("menu_visual") == "Vitrina" and nombres.get("ingenieria_de_menu") == "Rentabilidad",
                   str(nombres))
         verificar("módulos futuros marcados «Pronto»",
-                  all(barra.items[k].proximamente for k in ("inventario", "compras", "mermas")))
+                  all(barra.items[k].proximamente for k in ("inventario", "compras"))
+                  and not barra.items["mermas"].proximamente)
         barra.items["compras"].dispatch("on_release")
         verificar("«Compras» todavía no navega", self.root.current == "inicio", self.root.current)
         self.root.ir_a("confirmar_unidades")
@@ -305,6 +306,49 @@ class PruebaApp(main.SmartCostApp):
         menu.seg_filtro.elegir("preparado")
         verificar("filtro Preparados en la Vitrina", len(menu.grid.children) == 3)
         menu.seg_filtro.elegir("todo")
+
+    def paso_10k_mermas_vacio(self):
+        self.root.barra.items["mermas"].dispatch("on_release")
+        mer = self._pantalla("mermas")
+        verificar("Mermas se abre desde la barra", self.root.current == "mermas")
+        verificar("sin pérdidas: $0", mer.kpi["total"].text == "$0" and mer.registros == [], mer.kpi["total"].text)
+        mer.abrir_dialogo()
+        verificar("el diálogo lista los productos", len(mer.filas_opcion) == 1)
+        mer._cambiar_tipo("ingrediente")
+        bloqueados = [o for o, _ in mer.filas_opcion if not o.disponible]
+        verificar("ingredientes sin confirmar no se pueden elegir", len(bloqueados) >= 5, str(len(bloqueados)))
+        mer.seg_tipo.elegir("producto")
+        mer.filas_opcion[0][1].dispatch("on_release")
+        mer.campos["cantidad"].text = "3"
+        mer._elegir_motivo("vencido")
+        verificar("vista previa del costo", "$1.950" in mer.lbl_previa.text, mer.lbl_previa.text)
+        mer._guardar()
+
+    def paso_10l_mermas_guardada(self):
+        from models import mermas, productos
+        mer = self._pantalla("mermas")
+        verificar("la pérdida queda en mermas.json", len(mermas.listar()) == 1
+                  and mermas.listar()[0]["costo_total"] == "1950.00")
+        verificar("no descuenta stock", productos.listar()[0]["stock"] == 4)
+        verificar("indicadores de Mermas", mer.kpi["total"].text == "$1.950" and mer.kpi["motivo"].text == "Vencido",
+                  mer.kpi["total"].text)
+        self._foto("10_mermas")
+        mer.filas[0].dispatch("on_release")
+        mer.campos["cantidad"].text = "4"
+        mer._guardar()
+        verificar("corregir recalcula con el costo guardado", mermas.listar()[0]["costo_total"] == "2600.00")
+        mer.abrir_dialogo()
+        mer.campos["cantidad"].text = "1"
+        mer._elegir_motivo("roto")
+        mer._guardar()
+        verificar("no guarda sin elegir qué se perdió", "Elige" in mer.lbl_error.text and len(mermas.listar()) == 1)
+        mer.filas_opcion[0][1].dispatch("on_release")
+        verificar("elegir en la lista marca la opción", mer._elegida is not None
+                  and "Coca-Cola" in mer.lbl_elegida.text and mer.dialog.parent is not None)
+        self._foto("11_mermas_dialogo")
+
+    def paso_10m_mermas_cerrar(self):
+        self._pantalla("mermas").dialog.dismiss()
 
     def paso_11_cerrar_sesion(self):
         self.root.ir_a("inicio")

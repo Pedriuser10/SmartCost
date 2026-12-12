@@ -6,6 +6,7 @@ from views.module_screen import ModuleScreen
 from views.cost_calculator_screen import CostCalculatorScreen
 from views.recetas_screen import RecetasScreen
 from views.productos_screen import ProductosScreen
+from views.mermas_screen import MermasScreen
 from views.ingenieria_menu_screen import IngenieriaMenuScreen
 from views.menu_visual_screen import MenuVisualScreen
 from views.plantillas_screen import PlantillasScreen
@@ -78,7 +79,7 @@ class SmartCostApp(MDApp):
 
         sm = ScreenManager(transition=SlideTransition(duration=0.18))  # por defecto 0.4 s
         pantallas = [LoginScreen, HomeScreen, CostCalculatorScreen, RecetasScreen, IngenieriaMenuScreen, MenuVisualScreen, PlantillasScreen,
-                     UnidadesScreen, ConfirmarInsumoScreen, ProductosScreen]
+                     UnidadesScreen, ConfirmarInsumoScreen, ProductosScreen, MermasScreen]
 
    
         for pantalla in pantallas:

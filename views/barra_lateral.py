@@ -33,7 +33,7 @@ GRUPOS = [
     ("OPERACIÓN", [
         ("inventario", "Inventario", "warehouse", PROXIMAMENTE),
         ("compras", "Compras", "cart-outline", PROXIMAMENTE),
-        ("mermas", "Mermas y pérdidas", "delete-outline", PROXIMAMENTE),
+        ("mermas", "Mermas y pérdidas", "delete-outline"),
     ]),
     ("HERRAMIENTAS", [
         ("confirmar_unidades", "Unidades", "scale-balance"),
