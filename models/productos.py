@@ -13,6 +13,16 @@ Decisiones del autor (CONTEXTO 8.15, 2026-11-29):
   clave «imagen», la foto guardada no cambia. Eliminar un producto no borra el archivo de la
   foto (podría usarla otro producto o un preparado).
 
+Inventario y compras (etapa 10, 2026-12-12; decisiones del autor, siguiendo 8.14):
+- Una compra suma al stock (si no había conteo, el stock parte con la compra) y el costo del
+  producto pasa a ser el de la **última compra** (costo de reposición), salvo que la compra
+  tenga fecha anterior a la del costo vigente. También se lleva el **costo promedio**
+  ponderado (`costo_promedio`), para valorizar el inventario.
+- `costo_fecha` y `costo_compra_id` dicen de qué compra viene el costo; si el costo se cambia
+  a mano en la ficha, se borran (el costo deja de venir de una compra).
+- El stock puede quedar negativo (se avisa); `None` sigue siendo «sin conteo».
+- Estas funciones no leen compras.json: services/inventario.py las coordina.
+
 Si el archivo existe pero no se entiende (JSON dañado o versión desconocida) se avisa con
 ErrorProducto y **no se sobrescribe**: el usuario no pierde lo que había.
 """
@@ -165,7 +175,10 @@ def actualizar(id_producto, datos):
     producto = next((p for p in todo["productos"] if p["id"] == id_producto), None)
     if producto is None:
         raise ErrorProducto("El producto ya no existe.")
-    producto.update(validar(datos, todo["productos"], id_propio=id_producto))
+    limpio = validar(datos, todo["productos"], id_propio=id_producto)
+    if _d(limpio["costo"]) != _d(producto["costo"]):  # costo cambiado a mano: ya no viene de una compra
+        producto["costo_fecha"] = producto["costo_compra_id"] = None
+    producto.update(limpio)
     producto["fecha_actualizacion"] = _ahora()
     _guardar(todo)
     return producto
@@ -178,6 +191,79 @@ def eliminar(id_producto):
         raise ErrorProducto("El producto ya no existe.")
     todo["productos"] = restantes  # next_id no retrocede: un id nunca se reutiliza
     _guardar(todo)
+
+
+# ---------- inventario (etapa 10) ----------
+
+def _guardable(d):
+    """Decimal → int si es entero, si no float con 4 decimales (mismo formato que el formulario)."""
+    d = Decimal(d)
+    return int(d) if d == d.to_integral_value() else float(round(d, 4))
+
+
+def _buscar(todo, id_producto):
+    producto = next((p for p in todo["productos"] if p["id"] == id_producto), None)
+    if producto is None:
+        raise ErrorProducto("El producto ya no existe.")
+    return producto
+
+
+def foto_costos(producto):
+    """Lo que una compra cambia, para poder deshacerlo al anularla."""
+    return {k: producto.get(k) for k in ("costo", "costo_fecha", "costo_compra_id", "costo_promedio", "stock")}
+
+
+def costo_promedio(producto):
+    """Promedio ponderado; si todavía no hay compras, el costo de la ficha."""
+    prom = producto.get("costo_promedio")
+    return _d(producto["costo"]) if prom is None else _d(prom)
+
+
+def efecto_compra(producto, cantidad, costo_unitario, fecha_iso, compra_id):
+    """Campos nuevos del producto tras una compra (no guarda). Devuelve (cambios, cambia_costo)."""
+    cantidad, costo_unitario = Decimal(cantidad), Decimal(costo_unitario)
+    stock = producto.get("stock")
+    previo = _d(stock)
+    if stock is None or previo <= 0:
+        promedio = costo_unitario
+    else:
+        promedio = (costo_promedio(producto) * previo + costo_unitario * cantidad) / (previo + cantidad)
+    cambios = {"stock": _guardable(cantidad if stock is None else previo + cantidad),
+               "costo_promedio": _guardable(promedio)}
+    vigente = producto.get("costo_fecha")
+    cambia = vigente is None or fecha_iso >= vigente  # una compra con fecha atrasada no pisa un costo más nuevo
+    if cambia:
+        cambios.update(costo=_guardable(costo_unitario), costo_fecha=fecha_iso, costo_compra_id=compra_id)
+    return cambios, cambia
+
+
+def aplicar(id_producto, cambios):
+    """Guarda campos calculados por services/inventario (stock y costos)."""
+    todo = cargar()
+    producto = _buscar(todo, id_producto)
+    producto.update(cambios)
+    producto["fecha_actualizacion"] = _ahora()
+    _guardar(todo)
+    return producto
+
+
+def mover_stock(id_producto, delta):
+    """Suma (o resta) al stock contado. Sin conteo (None) no cambia. Devuelve el producto."""
+    todo = cargar()
+    producto = _buscar(todo, id_producto)
+    if producto.get("stock") is not None:
+        producto["stock"] = _guardable(_d(producto["stock"]) + Decimal(delta))
+        producto["fecha_actualizacion"] = _ahora()
+        _guardar(todo)
+    return producto
+
+
+def valor_inventario(producto):
+    """Stock × costo promedio; 0 sin conteo o con stock negativo."""
+    stock = producto.get("stock")
+    if stock is None or stock <= 0:
+        return Decimal(0)
+    return _d(stock) * costo_promedio(producto)
 
 
 # ---------- cálculos ----------

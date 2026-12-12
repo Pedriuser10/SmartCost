@@ -1,7 +1,8 @@
 """Mermas y pérdidas (etapa 7): registrar lo que se pierde fuera de las recetas y ver cuánto cuesta.
 
 Los datos van en datos/mermas.json (models/mermas.py); el costo lo calcula services/perdidas.py
-con lo que ya calcula la app. No descuenta stock ni toca app.json. Sigue el diseño de
+con lo que ya calcula la app. Desde la etapa 10 la pérdida de un producto descuenta su stock
+(services/perdidas.py); no toca app.json. Sigue el diseño de
 Productos: indicadores, tabla en el escritorio, tarjetas en el teléfono y un diálogo.
 """
 from datetime import date
@@ -63,7 +64,7 @@ class MermasScreen(MDScreen):
         textos.add_widget(e.etiqueta("Inicio / Mermas y pérdidas", "pequeno", e.TEXTO_TENUE))
         textos.add_widget(e.etiqueta("Mermas y pérdidas", "titulo", negrita=True))
         textos.add_widget(e.etiqueta("Lo que se pierde fuera de las recetas: vencidos, rotos, devueltos, consumo "
-                                     "interno. Todavía no descuenta stock.", "cuerpo", e.TEXTO))
+                                     "interno. Los productos perdidos se descuentan del stock.", "cuerpo", e.TEXTO))
         self.cabecera.add_widget(textos)
         self.btn_agregar = e.boton("+ Registrar pérdida", lambda: self.abrir_dialogo(), tipo="primario", ancho=dp(200))
         self.btn_agregar.pos_hint = {"center_y": 0.5}
@@ -371,13 +372,13 @@ class MermasScreen(MDScreen):
         try:
             permisos.exigir(permisos.EDITAR, auth.rol_actual)
             if self._editando:
-                M.actualizar(self._editando["id"], c["cantidad"].text, self._motivo, c["fecha"].text, c["nota"].text)
+                perdidas.corregir(self._editando["id"], c["cantidad"].text, self._motivo, c["fecha"].text, c["nota"].text)
             else:
                 if self._elegida is None:
                     raise M.ErrorMerma("Elige qué se perdió.")
                 perdidas.registrar(self._tipo, self._elegida.id, c["cantidad"].text, self._motivo, c["fecha"].text,
                                    c["nota"].text)
-        except (M.ErrorMerma, permisos.SinPermiso) as ex:
+        except (M.ErrorMerma, productos.ErrorProducto, permisos.SinPermiso) as ex:
             self.lbl_error.text = str(ex)
             return
         self.dialog.dismiss()
@@ -388,7 +389,7 @@ class MermasScreen(MDScreen):
             confirmacion.dismiss()
             try:
                 permisos.exigir(permisos.ELIMINAR, auth.rol_actual)
-                M.eliminar(r["id"])
+                perdidas.eliminar(r["id"])
             except (M.ErrorMerma, permisos.SinPermiso) as ex:
                 self.lbl_error.text = str(ex)
                 return

@@ -27,6 +27,8 @@ MODULES = [
     ("Productos", "Lo que compras y revendes", "package-variant-closed", "#0369A1", "#F0F9FF", "productos"),
     ("Vitrina", "Lo que vendes, con foto y precio", "silverware-fork-knife", "#B45309", "#FFFBEB", "menu_visual"),
     ("Rentabilidad", "Márgenes y sugerencias", "chart-bar", "#1D4ED8", "#EFF6FF", "ingenieria_de_menu"),
+    ("Inventario", "Stock y valor de tus productos", "warehouse", "#0369A1", "#F0F9FF", "inventario"),
+    ("Compras", "Reposiciones y costo actualizado", "cart-outline", "#15803D", "#F0FDF4", "compras"),
     ("Recetas y preparados", "Preparados e ingredientes", "book-open-variant", "#C2410C", "#FFF7ED", "mis_recetas"),
     ("Plantillas", "Preparados base para empezar rápido", "file-document-outline", "#6D28D9", "#F5F3FF", "mis_plantillas"),
     ("Usuarios", "Cuentas y permisos", "account-group-outline", "#0F766E", "#F0FDFA", "usuarios"),
@@ -92,6 +94,7 @@ class HomeScreen(MDScreen):
         self.acciones = MDBoxLayout(adaptive_height=True, spacing=dp(10))
         self._bloque_acciones.append(self.acciones)
         for texto, al_tocar, tipo in (("Agregar producto", self._nuevo_producto, "primario"),
+                                      ("Registrar compra", self._nueva_compra, "borde"),
                                       ("Calcular un preparado", lambda: self._ir("calcular_costos"), "borde"),
                                       ("Ver rentabilidad", lambda: self._ir("ingenieria_de_menu"), "borde")):
             self.acciones.add_widget(e.boton(texto, al_tocar, tipo=tipo, alto=dp(40)))
@@ -372,6 +375,11 @@ class HomeScreen(MDScreen):
         self._ir("productos")
         if self.manager is not None:
             self.manager.get_screen("productos").abrir_dialogo()
+
+    def _nueva_compra(self):
+        self._ir("compras")
+        if self.manager is not None:
+            self.manager.get_screen("compras").abrir_dialogo()
 
     def _cerrar_sesion(self):
         self._todas = False

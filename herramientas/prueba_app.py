@@ -115,11 +115,8 @@ class PruebaApp(main.SmartCostApp):
         verificar("nombres nuevos en la barra", nombres.get("mis_recetas") == "Recetas y preparados"
                   and nombres.get("menu_visual") == "Vitrina" and nombres.get("ingenieria_de_menu") == "Rentabilidad",
                   str(nombres))
-        verificar("módulos futuros marcados «Pronto»",
-                  all(barra.items[k].proximamente for k in ("inventario", "compras"))
-                  and not barra.items["mermas"].proximamente)
-        barra.items["compras"].dispatch("on_release")
-        verificar("«Compras» todavía no navega", self.root.current == "inicio", self.root.current)
+        verificar("Inventario, Compras y Mermas ya no están marcados «Pronto» (etapa 10)",
+                  not any(barra.items[k].proximamente for k in ("inventario", "compras", "mermas")))
         self.root.ir_a("confirmar_unidades")
         verificar("Unidades se abre desde la barra", self.root.current == "confirmar_unidades")
         verificar("Unidades queda marcada como activa", barra.items["confirmar_unidades"].texto.bold)
@@ -338,7 +335,8 @@ class PruebaApp(main.SmartCostApp):
         mer = self._pantalla("mermas")
         verificar("la pérdida queda en mermas.json", len(mermas.listar()) == 1
                   and mermas.listar()[0]["costo_total"] == "1950.00")
-        verificar("no descuenta stock", productos.listar()[0]["stock"] == 4)
+        verificar("la pérdida de un producto descuenta su stock (etapa 10)", productos.listar()[0]["stock"] == 1,
+                  str(productos.listar()[0]["stock"]))
         verificar("indicadores de Mermas", mer.kpi["total"].text == "$1.950" and mer.kpi["motivo"].text == "Vencido",
                   mer.kpi["total"].text)
         self._foto("10_mermas")
@@ -346,6 +344,8 @@ class PruebaApp(main.SmartCostApp):
         mer.campos["cantidad"].text = "4"
         mer._guardar()
         verificar("corregir recalcula con el costo guardado", mermas.listar()[0]["costo_total"] == "2600.00")
+        verificar("corregir la pérdida ajusta el stock", productos.listar()[0]["stock"] == 0,
+                  str(productos.listar()[0]["stock"]))
         mer.abrir_dialogo()
         mer.campos["cantidad"].text = "1"
         mer._elegir_motivo("roto")
@@ -505,6 +505,67 @@ class PruebaApp(main.SmartCostApp):
         prod._guardar()
         verificar("quitar la foto la desvincula sin borrar el archivo",
                   productos.listar()[0]["imagen"] is None and storage.ruta_imagen("coca.jpg") is not None)
+
+    def paso_10y_inventario(self):
+        # sigue la sesión del editor «cocinero»; el producto quedó en 0 por la pérdida corregida
+        from models import productos
+        self.root.barra.items["inventario"].dispatch("on_release")
+        inv = self._pantalla("inventario")
+        verificar("Inventario se abre desde la barra", self.root.current == "inventario"
+                  and self.root.sm.current_screen.name == "inventario", self.root.current)
+        verificar("Inventario lista el producto agotado", len(inv.filas) == 1 and inv.kpi["revisar"].text == "1"
+                  and inv.kpi["valor"].text == "$0", f'{inv.kpi["revisar"].text} / {inv.kpi["valor"].text}')
+        self._stock_inicial = productos.listar()[0]["stock"]
+        self._foto("18_inventario")
+
+    def paso_10z_compra_desde_inventario(self):
+        from kivymd.uix.button import MDButtonText
+        from models import productos
+        inv = self._pantalla("inventario")
+        inv.filas[0][1].dispatch("on_release")
+        verificar("los movimientos muestran la pérdida", len(inv.filas_movimiento) == 1)
+        boton = next(w for w in inv.dialog.walk() if isinstance(w, MDButtonText) and w.text == "REGISTRAR COMPRA")
+        boton.parent.dispatch("on_release")
+        com = self._pantalla("compras")
+        verificar("«Registrar compra» lleva a Compras con el producto elegido", self.root.current == "compras"
+                  and com._elegido is not None and com._elegido["nombre"] == "Coca-Cola 350 ml")
+        com.campos["cantidad"].text, com.campos["total"].text = "24", "$16.800"
+        com.campos["proveedor"].text = "Distribuidora Sur"
+        verificar("vista previa: costo por lata y margen nuevo", "$700" in com.lbl_previa.text
+                  and "41,7 %" in com.lbl_previa.text, com.lbl_previa.text)
+        com._guardar()
+        p = productos.listar()[0]
+        verificar("la compra suma al stock y actualiza el costo", p["stock"] == self._stock_inicial + 24
+                  and p["costo"] == 700, f'{p["stock"]} / {p["costo"]}')
+
+    def paso_10za_compras_tabla(self):
+        from kivymd.uix.button import MDButtonText
+        com = self._pantalla("compras")
+        verificar("Compras muestra la compra y el total", len(com.filas) == 1 and com.kpi["gastado"].text == "$16.800"
+                  and com.kpi["proveedor"].text == "Distribuidora Sur", com.kpi["gastado"].text)
+        com.filas[0].dispatch("on_release")
+        textos = [w.text for w in com.dialog.walk() if isinstance(w, MDButtonText)]
+        verificar("editor: ve la compra pero no puede anularla", "ANULAR" not in textos, str(textos))
+        com.dialog.dismiss()
+
+    def paso_10zb_compras_foto(self):
+        self._foto("19_compras")
+
+    def paso_10zc_propietario_anula(self):
+        from kivymd.uix.button import MDButtonText
+        from models import compras, productos
+        self._entrar("chef_prueba", CLAVE)
+        self.root.ir_a("compras")
+        com = self._pantalla("compras")
+        com.filas[0].dispatch("on_release")
+        textos = [w.text for w in com.dialog.walk() if isinstance(w, MDButtonText)]
+        verificar("propietario: puede anular la compra", "ANULAR" in textos, str(textos))
+        com._anular(com._detalle)
+        p = productos.listar()[0]
+        verificar("anular devuelve el stock y el costo anterior", p["stock"] == self._stock_inicial
+                  and p["costo"] == 650 and compras.listar()[0]["anulada"], f'{p["stock"]} / {p["costo"]}')
+        verificar("una compra anulada no suma al total", com.kpi["gastado"].text == "$0"
+                  and com.kpi["compras"].text == "0", com.kpi["gastado"].text)
 
     def paso_11_cerrar_sesion(self):
         self.root.ir_a("inicio")

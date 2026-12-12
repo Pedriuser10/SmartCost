@@ -49,6 +49,8 @@ def pildora_stock(p):
     if est == P.SIN_CONTEO:
         return e.pildora("Sin conteo", "gris")
     if est == P.AGOTADO:
+        if p["stock"] < 0:  # se permite (etapa 10) y se avisa: hay que contar de nuevo
+            return e.pildora(f"Revisar · {cantidad(p['stock'])}", "rojo")
         return e.pildora("Agotado", "rojo")
     if est == P.BAJO:
         return e.pildora(f"Bajo · quedan {cantidad(p['stock'])}", "ambar")

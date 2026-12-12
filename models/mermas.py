@@ -4,8 +4,11 @@ Vencidos, rotos, platos devueltos, consumo interno, faltantes. Es distinto de la
 preparar** (D5), que va dentro del costo de cada receta y no se toca aquí.
 
 Decisiones (2026-12-12):
-- Archivo aparte, <user_data_dir>/datos/mermas.json, con escritura atómica. **No se toca
-  app.json, productos.json ni el stock**: todavía no hay inventario que descontar.
+- Archivo aparte, <user_data_dir>/datos/mermas.json, con escritura atómica. Este módulo no
+  toca app.json ni productos.json.
+- Desde la etapa 10 (inventario), la pérdida de un **producto** descuenta su stock: el registro
+  lleva `descuenta_stock: true` y services/perdidas.py mueve el stock al crear, corregir o
+  eliminar. Los registros anteriores (sin esa marca) nunca mueven el stock.
 - Cada registro guarda una **copia** del nombre, la unidad y el costo unitario del día en
   que se registró. Si después cambia un precio, las pérdidas pasadas no cambian solas.
 - Al corregir un registro solo cambian cantidad, motivo, fecha y nota; el costo total se
@@ -152,7 +155,8 @@ def _numero_texto(d):
     return format(d.normalize(), "f")
 
 
-def crear(tipo, item_id, nombre, unidad, costo_unitario, aproximado, cantidad, motivo, fecha, nota, hoy=None):
+def crear(tipo, item_id, nombre, unidad, costo_unitario, aproximado, cantidad, motivo, fecha, nota, hoy=None,
+          descuenta_stock=False):
     """Guarda una pérdida con la copia del costo unitario de hoy (lo calcula services/perdidas)."""
     if tipo not in TIPOS:
         raise ErrorMerma("Tipo desconocido.")
@@ -164,7 +168,8 @@ def crear(tipo, item_id, nombre, unidad, costo_unitario, aproximado, cantidad, m
         "nombre": nombre, "unidad": unidad, "cantidad": _numero_texto(cantidad), "motivo": motivo,
         "nota": nota, "costo_unitario": str(unitario),
         "costo_total": str((unitario * cantidad).quantize(_CENTAVOS)),
-        "aproximado": bool(aproximado), "fecha_creacion": _ahora(), "fecha_actualizacion": _ahora(),
+        "aproximado": bool(aproximado), "descuenta_stock": bool(descuenta_stock),
+        "fecha_creacion": _ahora(), "fecha_actualizacion": _ahora(),
     }
     todo["registros"].append(registro)
     todo["next_id"] += 1

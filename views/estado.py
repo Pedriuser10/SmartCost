@@ -7,7 +7,7 @@ editan datos siguen llamando a su refrescar() directamente, como siempre.
 """
 import os
 
-from models import confirmaciones, mermas, productos, rutas
+from models import compras, confirmaciones, mermas, productos, rutas
 from services import auth
 
 
@@ -20,10 +20,10 @@ def _marca(ruta):
 
 
 def firma():
-    """Cambia cada vez que se guarda app.json, las confirmaciones, los productos, las mermas, una foto
+    """Cambia cada vez que se guarda app.json, las confirmaciones, los productos, las mermas, las compras, una foto
     o cuando entra otro usuario."""
     return (_marca(rutas.archivo_app()), _marca(confirmaciones.archivo()), _marca(productos.archivo()),
-            _marca(mermas.archivo()), _marca(rutas.imagenes_dir()),
+            _marca(mermas.archivo()), _marca(compras.archivo()), _marca(rutas.imagenes_dir()),
             auth.usuario_actual, auth.rol_actual)  # otro usuario o rol: la pantalla se rearma
 
 

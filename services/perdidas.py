@@ -1,6 +1,7 @@
 """Costo de cada pérdida y totales por período (etapa 7).
 
-Solo lee: no modifica el escandallo, las confirmaciones, los productos ni app.json.
+No modifica el escandallo, las confirmaciones ni app.json. Desde la etapa 10, la pérdida de un
+producto descuenta su stock (y corregirla o eliminarla lo ajusta); las anteriores no.
 
 Costo unitario de lo que se puede registrar:
 - Producto: su costo de compra, por su unidad de venta.
@@ -84,8 +85,44 @@ def registrar(tipo, item_id, cantidad, motivo, fecha, nota, hoy=None):
         raise mermas.ErrorMerma("Elige qué se perdió.")
     if not opcion.disponible:
         raise mermas.ErrorMerma(f"{opcion.nombre}: {opcion.bloqueo.lower()} en Unidades.")
-    return mermas.crear(tipo, item_id, opcion.nombre, opcion.unidad, opcion.costo_unitario, opcion.aproximado,
-                        cantidad, motivo, fecha, nota, hoy)
+    descuenta = tipo == mermas.PRODUCTO
+    registro = mermas.crear(tipo, item_id, opcion.nombre, opcion.unidad, opcion.costo_unitario, opcion.aproximado,
+                            cantidad, motivo, fecha, nota, hoy, descuenta_stock=descuenta)
+    if descuenta:
+        try:
+            productos.mover_stock(item_id, -Decimal(registro["cantidad"]))
+        except (OSError, productos.ErrorProducto):
+            mermas.eliminar(registro["id"])  # sin stock movido no queda la pérdida a medias
+            raise
+    return registro
+
+
+def _mover(registro, delta):
+    """Ajusta el stock si el registro lo descuenta; si el producto ya no existe, no hace nada."""
+    if registro.get("descuenta_stock") and registro["tipo"] == mermas.PRODUCTO and delta:
+        try:
+            productos.mover_stock(registro["item_id"], delta)
+        except productos.ErrorProducto:
+            pass
+
+
+def corregir(id_registro, cantidad, motivo, fecha, nota, hoy=None):
+    """Corrige cantidad, motivo, fecha y nota; si descuenta stock, ajusta la diferencia."""
+    anterior = mermas.obtener(id_registro)
+    if anterior is None:
+        raise mermas.ErrorMerma("El registro ya no existe.")
+    nuevo = mermas.actualizar(id_registro, cantidad, motivo, fecha, nota, hoy)
+    _mover(nuevo, Decimal(anterior["cantidad"]) - Decimal(nuevo["cantidad"]))
+    return nuevo
+
+
+def eliminar(id_registro):
+    """Elimina la pérdida; si había descontado stock, lo devuelve."""
+    registro = mermas.obtener(id_registro)
+    if registro is None:
+        raise mermas.ErrorMerma("El registro ya no existe.")
+    mermas.eliminar(id_registro)
+    _mover(registro, Decimal(registro["cantidad"]))
 
 
 def periodo(clave, hoy=None):

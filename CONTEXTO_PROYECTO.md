@@ -1037,7 +1037,7 @@ tests` y `python3 herramientas/prueba_app.py` a 1280 y 432 px):
    costo del día: si cambia un precio, las pérdidas pasadas no cambian. Al corregir solo cambian
    cantidad, motivo, fecha y nota. Motivos: vencido, roto o dañado, mal preparado o devuelto,
    consumo interno, faltante o robo, otro. Períodos: este mes, mes anterior, todo. Todos los
-   usuarios pueden registrar (ahora según el rol, ver la etapa 8). El Inicio suma el indicador «Pérdidas del mes»
+   usuarios pueden registrar (ahora según el rol, ver la etapa 8). Desde la etapa 10 la pérdida de un producto descuenta su stock. El Inicio suma el indicador «Pérdidas del mes»
    (autorizado por el autor el 2026-12-12; tocarlo abre Mermas), con lo que los indicadores del
    Inicio pasan a 5: 3 columnas en el escritorio y 2 en el teléfono.
 
@@ -1073,6 +1073,24 @@ tests` y `python3 herramientas/prueba_app.py` a 1280 y 432 px):
    Se ve en la ficha, como miniatura en la fila de Productos y en la tarjeta de la Vitrina (el
    lector también la ve). Recetas y preparados no se tocó. Pruebas: 5 nuevas en
    `tests/test_productos.py` y pasos 10u a 10x de `herramientas/prueba_app.py`.
+10. Inventario y compras de productos. Hecha (2026-12-12, autorizada por el autor ese día).
+   Decisiones del autor:
+   - Solo productos de reventa; los ingredientes quedan para otra etapa (no se toca app.json, el
+     escandallo, la fórmula D5 ni las recetas).
+   - Una compra suma al stock (sin conteo previo, el stock parte con la compra) y el costo del
+     producto pasa a ser el de la **última compra** (reposición, como 8.14), salvo que la compra
+     tenga fecha anterior al costo vigente. Se lleva también el costo promedio ponderado
+     (`costo_promedio`) para valorizar el inventario.
+   - La pérdida de un producto **descuenta el stock**; corregirla o eliminarla lo ajusta. Las
+     pérdidas registradas antes de esta etapa no mueven el stock (marca `descuenta_stock`).
+   - Una compra no se edita: se **anula** (queda en el historial), lo que devuelve el stock y el
+     costo anterior. Anulan solo propietario y administrador; el editor registra.
+   - Stock negativo permitido y avisado («Revisar»). El lector no ve Inventario ni Compras.
+   Archivos: `models/compras.py` (`datos/compras.json`, aparte; un archivo dañado no se
+   sobrescribe), `services/inventario_productos.py` (coordina stock y costos) y las pantallas
+   Inventario y Compras, activas en la barra; el Inicio suma sus tarjetas y el acceso «Registrar
+   compra». `services/inventario.py` (reglas de insumos del PR #6 para SQLite/Supabase) no se tocó.
+   Pruebas: `tests/test_compras.py` (24) y pasos 10y a 10zc de `herramientas/prueba_app.py`.
 **Pruebas de interfaz en este PC (2026-12-12):** con la GPU Intel, `prueba_app.py` colgó dos
 veces el controlador i915 y cerró la sesión gráfica. Correrlas siempre con renderizado por
 software, `LIBGL_ALWAYS_SOFTWARE=1` (llvmpipe; más lento, sin riesgo para la GPU), de a una.
