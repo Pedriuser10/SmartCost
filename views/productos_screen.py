@@ -241,13 +241,13 @@ class ProductosScreen(MDScreen):
         self._editando = p
         v = p or {}
         self.campos = {
+            "codigo_barra": self._campo("Código de barras (escanea aquí con la pistola)", v.get("codigo_barra", "")),
             "nombre": self._campo("Nombre", v.get("nombre", "")),
             "categoria": self._campo("Categoría (opcional): bebidas, snacks…", v.get("categoria", "")),
             "unidad_venta": self._campo("Se vende por: unidad, lata, kg…", v.get("unidad_venta", "unidad")),
             "costo": self._campo("Costo de compra de cada una", _texto_campo(v.get("costo"))),
             "precio_venta": self._campo("Precio de venta", _texto_campo(v.get("precio_venta"))),
             "stock": self._campo("Stock contado (vacío si no lo cuentas)", _texto_campo(v.get("stock"))),
-            "stock_minimo": self._campo("Avisar cuando queden (opcional)", _texto_campo(v.get("stock_minimo"))),
         }
         self.lbl_previa = e.etiqueta("", "pequeno", e.TEXTO)
         self.lbl_error = e.etiqueta("", "pequeno", e.ROJO)
@@ -272,6 +272,8 @@ class ProductosScreen(MDScreen):
         )
         self._vista_previa()
         self.dialog.open()
+        
+        Clock.schedule_once(lambda *_: setattr(self.campos["codigo_barra"], "focus", True), 0.15)
 
     def _datos_formulario(self):
         return {k: c.text for k, c in self.campos.items()}
@@ -292,10 +294,23 @@ class ProductosScreen(MDScreen):
 
     def _guardar(self):
         try:
+            datos = self._datos_formulario()
+            codigo = (datos.get("codigo_barra") or "").strip()
             if self._editando:
-                P.actualizar(self._editando["id"], self._datos_formulario())
+                P.actualizar(self._editando["id"], datos)
+                lista = P.listar()
+                for item in lista:
+                    if item["id"] == self._editando["id"]:
+                        item["codigo_barra"] = codigo
+                P._guardar(lista)
             else:
-                P.crear(self._datos_formulario())
+                P.crear(datos)
+                lista = P.listar()
+                if lista:
+                    lista[-1]["codigo_barra"] = codigo
+                    P._guardar(lista)
+            from services import pos_service
+            pos_service.sincronizar_productos_al_pos()
         except P.ErrorProducto as ex:
             self.lbl_error.text = str(ex)
             return

@@ -21,6 +21,8 @@ from kivymd.uix.screen import MDScreen
 from kivymd.uix.label import MDLabel
 from models import rutas
 from services.analytics_service import registrar_evento
+from views.ventas_pos_screen import VentasPOSScreen
+from views.ajustes_screen import AjustesScreen
 
 TECLA_ATRAS = 27  # botón Atrás de Android (Escape en el PC)
 PANTALLAS_RAIZ = ("login", "inicio")  # desde aquí, Atrás deja que Android salga de la app
@@ -78,7 +80,7 @@ class SmartCostApp(MDApp):
 
         sm = ScreenManager(transition=SlideTransition(duration=0.18))  # por defecto 0.4 s
         pantallas = [LoginScreen, HomeScreen, CostCalculatorScreen, RecetasScreen, IngenieriaMenuScreen, MenuVisualScreen, PlantillasScreen,
-                     UnidadesScreen, ConfirmarInsumoScreen, ProductosScreen]
+                     UnidadesScreen, ConfirmarInsumoScreen, ProductosScreen, VentasPOSScreen, AjustesScreen]
 
    
         for pantalla in pantallas:

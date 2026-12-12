@@ -15,12 +15,12 @@ from views import estilo as e
 from widgets.module_card import ModuleCard
 
 MODULES = [
-    ("Calcular costos", "Costo real y margen de cada preparado", "calculator-variant-outline", "#0F766E", "#F0FDFA", "calcular_costos"),
+    ("Punto de Venta", "Escanear y cobrar en caja", "barcode-scan", "#047857", "#ECFDF5", "ventas_pos"),
+    ("Productos", "Inventario, precios y códigos de barra", "package-variant-closed", "#0F766E", "#F0FDFA", "productos"),
+    ("Calcular costos", "Costo real y margen de cada preparado", "calculator-variant-outline", "#0369A1", "#F0F9FF", "calcular_costos"),
     ("Vitrina", "Lo que vendes, con foto y precio", "silverware-fork-knife", "#B45309", "#FFFBEB", "menu_visual"),
     ("Rentabilidad", "Márgenes y sugerencias", "chart-bar", "#1D4ED8", "#EFF6FF", "ingenieria_de_menu"),
-    ("Recetas y preparados", "Preparados e ingredientes", "book-open-variant", "#C2410C", "#FFF7ED", "mis_recetas"),
-    ("Plantillas", "Preparados base para empezar rápido", "file-document-outline", "#6D28D9", "#F5F3FF", "mis_plantillas"),
-    ("Acerca de", "La app y soporte", "information-outline", "#52525B", "#F4F4F5", "acerca_de"),
+    ("Recetas y preparados", "Preparados de cocina", "book-open-variant", "#C2410C", "#FFF7ED", "mis_recetas"),
 ]
 
 

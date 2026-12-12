@@ -30,7 +30,8 @@ GRUPOS = [
         ("calcular_costos", "Calcular costos", "calculator-variant-outline"),
         ("ingenieria_de_menu", "Rentabilidad", "chart-bar"),
     ]),
-    ("OPERACIÓN", [
+   ("OPERACIÓN", [
+        ("ventas_pos", "Punto de Venta", "barcode-scan"),
         ("inventario", "Inventario", "warehouse", PROXIMAMENTE),
         ("compras", "Compras", "cart-outline", PROXIMAMENTE),
         ("mermas", "Mermas y pérdidas", "delete-outline", PROXIMAMENTE),
@@ -39,6 +40,7 @@ GRUPOS = [
         ("confirmar_unidades", "Unidades", "scale-balance"),
         ("mis_plantillas", "Plantillas", "file-document-outline"),
         ("acerca_de", "Acerca de", "information-outline"),
+        ("Ajustes", "Ajustes", "cog-outline"),
     ]),
 ]
 SECCION_DE = {"confirmar_insumo": "confirmar_unidades", "configuracion": "inicio"}
@@ -174,6 +176,10 @@ class Contenedor(FloatLayout):
                                      theme_icon_color="Custom", icon_color=e.BLANCO,
                                      pos_hint={"x": 0.03, "y": 0.02})
         self.btn_menu.bind(on_release=lambda *_: self.abrir_panel())
+        self.btn_atras = MDIconButton(icon="arrow-left", style="filled", theme_bg_color="Custom", md_bg_color=e.ACENTO,
+                                      theme_icon_color="Custom", icon_color=e.BLANCO,
+                                      pos_hint={"x": 0.03, "y": 0.09})
+        self.btn_atras.bind(on_release=lambda *_: self.ir_a("inicio"))
         sm.bind(current=self._actualizar)
         self.bind(width=self._actualizar)
 
@@ -203,6 +209,12 @@ class Contenedor(FloatLayout):
     def _actualizar(self, *args):
         visible = self.sm.current not in SIN_NAVEGACION
         escritorio = self.width >= ANCHO_ESCRITORIO
+        quiere_atras = visible and self.sm.current != "inicio"
+        self.btn_atras.pos_hint = {"x": 0.03, "y": 0.02 if escritorio else 0.10}
+        if quiere_atras and self.btn_atras.parent is None:
+            self.add_widget(self.btn_atras)
+        elif not quiere_atras and self.btn_atras.parent is not None:
+            self.remove_widget(self.btn_atras)
         if visible and escritorio:
             if self.barra.parent is not self.fila:
                 if self.barra.parent:

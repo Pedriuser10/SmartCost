@@ -168,7 +168,17 @@ _MIGRACIONES = [
     );
     CREATE INDEX idx_ventas_insumo ON ventas(insumo_id);
     """,
+    # 4: POS en PC — código de barras en insumos, medio de pago y agrupación de carrito en ventas.
+    """
+    ALTER TABLE insumos ADD COLUMN codigo_barra TEXT;
+    CREATE UNIQUE INDEX idx_insumos_codigo_barra ON insumos(codigo_barra) WHERE codigo_barra IS NOT NULL AND deleted_at IS NULL;
+    ALTER TABLE ventas ADD COLUMN ticket_uuid TEXT;
+    ALTER TABLE ventas ADD COLUMN medio_pago TEXT NOT NULL DEFAULT 'efectivo';
+    ALTER TABLE ventas ADD COLUMN descuento TEXT NOT NULL DEFAULT '0';
+    CREATE INDEX idx_ventas_ticket ON ventas(ticket_uuid);
+    """,
 ]
+
 
 # Columnas que calcula el servidor: no viajan en la cola (el cliente no puede escribirlas)
 _SOLO_SERVIDOR = {"insumos": ("stock_actual", "costo_promedio", "costo_reposicion", "costo_actualizado_en",
@@ -739,6 +749,133 @@ class BaseLocal:
             )
             if cur.rowcount != 1:
                 raise KeyError(f"No existe la operación {op_uuid}")
+
+
+    def asignar_codigo_barra(self, insumo_id, codigo_barra):
+        """Asocia un código de barras (EAN/UPC) a un producto."""
+        codigo = (codigo_barra or "").strip() or None
+        with self._transaccion() as cur:
+            fila = self._fila(cur, "insumos", insumo_id)
+            if fila is None:
+                raise inv.ErrorInventario("El producto no existe o está eliminado")
+            if codigo:
+                dup = cur.execute(
+                    "SELECT nombre FROM insumos WHERE codigo_barra = ? AND id <> ? AND deleted_at IS NULL",
+                    (codigo, insumo_id),
+                ).fetchone()
+                if dup:
+                    raise inv.ErrorInventario(f'El código {codigo} ya pertenece a "{dup["nombre"]}"')
+            self._actualizar(cur, "insumos", fila, {"codigo_barra": codigo})
+
+    def buscar_productos_pos(self, termino=""):
+        """Busca productos vendibles por código de barras exacto o por nombre parcial."""
+        q = (termino or "").strip()
+        if q:
+            # 1. Prioridad absoluta: coincidencia exacta por código de barras (pistola escáner)
+            exacto = self._con.execute(
+                "SELECT * FROM insumos WHERE codigo_barra = ? AND deleted_at IS NULL", (q,)
+            ).fetchone()
+            if exacto:
+                return [self._fila_pos_a_dict(exacto, coincidencia_exacta=True)]
+
+            # 2. Búsqueda por nombre o coincidencia parcial de código
+            patron = f"%{q}%"
+            filas = self._con.execute(
+                "SELECT * FROM insumos WHERE deleted_at IS NULL AND (nombre LIKE ? OR codigo_barra LIKE ?)"
+                " ORDER BY se_vende DESC, nombre ASC LIMIT 30",
+                (patron, patron),
+            ).fetchall()
+        else:
+            # Sin búsqueda: muestra primero los que tienen precio de venta configurado
+            filas = self._con.execute(
+                "SELECT * FROM insumos WHERE deleted_at IS NULL"
+                " ORDER BY se_vende DESC, nombre ASC LIMIT 40"
+            ).fetchall()
+        return [self._fila_pos_a_dict(f, coincidencia_exacta=False) for f in filas]
+
+    def _fila_pos_a_dict(self, f, coincidencia_exacta=False):
+        precio = _dec(f["precio_venta"]) or Decimal(str(f["precio"] or 0))
+        return {
+            "id": f["id"],
+            "uuid": f["uuid"],
+            "nombre": f["nombre"],
+            "codigo_barra": f["codigo_barra"] or f"ID-{f['id']:03d}",
+            "tiene_codigo": bool(f["codigo_barra"]),
+            "unidad_base": f["unidad_base"] or f["unidad"] or "unidad",
+            "stock_actual": Decimal(f["stock_actual"] or "0"),
+            "precio_venta": precio,
+            "se_vende": bool(f["se_vende"]),
+            "exacto": coincidencia_exacta,
+        }
+
+    def procesar_carrito_pos(self, items, medio_pago="efectivo", descuento_total=Decimal("0")):
+        """Procesa una venta completa del carrito en una sola transacción atómica (offline-first).
+        items: [{'insumo_id': int, 'cantidad': Decimal/int, 'precio_unitario': Decimal}, ...]
+        """
+        if not items:
+            raise inv.ErrorInventario("El carrito está vacío")
+        vendido_en = datetime.now(timezone.utc)
+        ticket_uuid = str(uuid.uuid4())
+        iva = self.tasa_iva()
+        descuento_restante = inv.decimal(descuento_total)
+
+        with self._transaccion() as cur:
+            resultados = []
+            for idx, item in enumerate(items):
+                insumo_id = item["insumo_id"]
+                cantidad = inv.decimal(item["cantidad"])
+                precio_u = inv.decimal(item["precio_unitario"])
+
+                fila = self._fila(cur, "insumos", insumo_id)
+                if fila is None:
+                    raise inv.ErrorInventario(f"Producto ID {insumo_id} no encontrado")
+
+                # Si no tiene unidad_base confirmada aún, asumimos 'unidad' para no bloquear la venta POS
+                if fila["unidad_base"] is None:
+                    cur.execute("UPDATE insumos SET unidad_base = 'unidad' WHERE id = ?", (insumo_id,))
+                    fila = self._fila(cur, "insumos", insumo_id)
+
+                fila, estado = self._insumo_inventario(cur, insumo_id)
+                r = inv.aplicar_venta(estado, cantidad, precio_u, iva, vendido_en)
+
+                desc_item = descuento_restante if idx == 0 else Decimal("0")
+                registro = str(uuid.uuid4())
+                cur.execute(
+                    "INSERT INTO ventas (uuid, ticket_uuid, insumo_id, cantidad, precio_unitario, total,"
+                    " ingreso_neto, costo_unitario, costo_venta, utilidad, stock_resultante,"
+                    " stock_negativo, medio_pago, descuento, vendido_en)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (registro, ticket_uuid, insumo_id, str(cantidad), str(r.precio_unitario),
+                     str(r.total), str(r.ingreso_neto), _texto(r.costo_unitario),
+                     _texto(r.costo_venta), _texto(r.utilidad), str(r.estado.stock_actual),
+                     int(r.stock_negativo), medio_pago, str(desc_item), _iso(vendido_en)),
+                )
+                self._guardar_estado(cur, insumo_id, r.estado)
+                self._encolar(cur, "ventas", registro, "crear", {
+                    "id": registro, "ticket_uuid": ticket_uuid, "insumo_uuid": fila["uuid"],
+                    "cantidad": str(cantidad), "precio_unitario": str(r.precio_unitario),
+                    "medio_pago": medio_pago, "vendido_en": _iso(vendido_en),
+                })
+                resultados.append({"nombre": fila["nombre"], "cantidad": cantidad, "total": r.total})
+
+            return {
+                "ticket_uuid": ticket_uuid,
+                "items": resultados,
+                "medio_pago": medio_pago,
+                "vendido_en": vendido_en.astimezone().strftime("%d/%m/%Y %H:%M"),
+            }
+
+    def historial_ventas_pos(self, limite=30):
+        """Devuelve las últimas ventas agrupadas por ticket para el historial del dueño."""
+        filas = self._con.execute(
+            "SELECT COALESCE(v.ticket_uuid, v.uuid) AS ticket_id, v.vendido_en, v.medio_pago,"
+            " SUM(CAST(v.total AS REAL)) AS total_ticket, MAX(CAST(v.descuento AS REAL)) AS desc_ticket,"
+            " GROUP_CONCAT(i.nombre || ' x' || v.cantidad, ', ') AS detalle"
+            " FROM ventas v JOIN insumos i ON i.id = v.insumo_id"
+            " GROUP BY ticket_id ORDER BY v.vendido_en DESC LIMIT ?",
+            (limite,),
+        ).fetchall()
+        return [dict(f) for f in filas]
 
     def resumen_cola(self):
         """Cantidad de operaciones por estado (para mostrar 'N cambios pendientes')."""

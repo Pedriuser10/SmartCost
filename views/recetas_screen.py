@@ -26,7 +26,6 @@ from kivy.uix.widget import Widget
 from services.analytics_service import registrar_evento
 
 EXTENSIONES_FOTO = (".png", ".jpg", ".jpeg", ".webp")
-
 COLUMNAS_INSUMOS = [("NOMBRE", None, "left"), ("PRECIO / FORMATO", dp(170), "right"), ("MERMA", dp(64), "right"),
                     ("COSTO CON MERMA", dp(200), "right"), ("UNIDAD", dp(190), "left")]
 LADO_MINIATURA = 160  # px: la foto de la fila mide 40 dp
@@ -38,7 +37,7 @@ ANCHO_TABLA_COMPLETA = dp(860)
 class RecetasScreen(MDScreen):
     def __init__(self, **kwargs):
         super().__init__(name="mis_recetas", md_bg_color=e.FONDO, **kwargs)
-        self.modo = "insumos"
+        self.modo = "platos"
         self.formula = "actual"
         self.busqueda = ""
         self.dialog = None
@@ -63,6 +62,8 @@ class RecetasScreen(MDScreen):
         acciones = self.acciones = MDBoxLayout(adaptive_size=True, spacing=dp(8), pos_hint={"center_y": 0.5})
         self.btn_unidades = e.boton("Confirmar unidades", lambda: setattr(self.manager, "current", "confirmar_unidades"),
                                     tipo="borde", ancho=dp(220))
+        self.btn_unidades.opacity = 0
+        self.btn_unidades.disabled = True
         self.btn_unidades.md_bg_color, self.btn_unidades.line_color = e.AMBAR_FONDO, e.get_color_from_hex("#FDE68A")
         self.btn_unidades._txt.text_color = e.AMBAR_TEXTO
         self.btn_agregar = e.boton("+ Agregar ingrediente", lambda: self.abrir_dialogo(), tipo="primario", ancho=dp(200))
@@ -73,7 +74,10 @@ class RecetasScreen(MDScreen):
 
         self.barra = MDBoxLayout(adaptive_height=True, spacing=dp(10))
         self.seg_modo = e.Segmentado(None, [("insumos", "Ingredientes"), ("platos", "Preparados")], self.cambiar_modo,
-                                     activo="insumos")
+                                     activo="platos")
+        
+        self.seg_modo.opacity = 0
+        self.seg_modo.disabled = True
         self.barra.add_widget(self.seg_modo)
         self.barra.add_widget(Widget())
         self.seg_formula = e.Segmentado("Merma", [("actual", "× (1 + m)"), ("propuesta", "÷ (1 − m)")],
