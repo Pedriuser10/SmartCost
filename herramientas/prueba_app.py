@@ -283,6 +283,29 @@ class PruebaApp(main.SmartCostApp):
                   and prod.campos["nombre"].text == "")
         prod.dialog.dismiss()
 
+    def paso_10i_vitrina_con_productos(self):
+        from views.menu_visual_screen import ProductCard
+        self.root.ir_a("menu_visual")
+        menu = self._pantalla("menu_visual")
+        verificar("la Vitrina suma el producto", len(menu.grid.children) == 4, str(len(menu.grid.children)))
+        menu.seg_filtro.elegir("producto")
+        tarjetas = list(menu.grid.children)
+        verificar("filtro Productos en la Vitrina", len(tarjetas) == 1 and isinstance(tarjetas[0], ProductCard))
+        verificar("una tarjeta sola no se estira", menu.grid.cols == 1 or tarjetas[0].width < menu.grid.width * 0.6,
+                  f"{tarjetas[0].width:.0f} de {menu.grid.width:.0f}")
+        self._foto("09_vitrina_productos")
+
+    def paso_10j_vitrina_abre_producto(self):
+        menu = self._pantalla("menu_visual")
+        menu.grid.children[0].dispatch("on_release")
+        prod = self._pantalla("productos")
+        verificar("tocar un producto de la Vitrina abre su ficha", self.root.current == "productos"
+                  and prod.campos["nombre"].text == "Coca-Cola 350 ml")
+        prod.dialog.dismiss()
+        menu.seg_filtro.elegir("preparado")
+        verificar("filtro Preparados en la Vitrina", len(menu.grid.children) == 3)
+        menu.seg_filtro.elegir("todo")
+
     def paso_11_cerrar_sesion(self):
         self.root.ir_a("inicio")
         self._pantalla("inicio")._cerrar_sesion()

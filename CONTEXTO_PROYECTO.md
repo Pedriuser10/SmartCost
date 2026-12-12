@@ -1024,12 +1024,19 @@ tests` y `python3 herramientas/prueba_app.py` a 1280 y 432 px):
    tocar una abre el escandallo o la ficha del producto), accesos rápidos (Agregar producto,
    Calcular un preparado, Ver rentabilidad) y la tarjeta Productos en Herramientas. El aviso de
    unidades por confirmar sigue igual y no se repite como alerta.
-6. Vitrina con productos.
+6. Vitrina con productos. Hecha: tarjetas de productos (ícono en vez de foto, margen, precio, costo
+   de compra y stock; «Ver ficha» abre el producto) junto a las de preparados, con filtro Todo /
+   Preparados / Productos y conteos. Una tarjeta sola ya no se estira a todo el ancho y el ícono
+   de los preparados sin foto queda centrado. Fotos de productos: pendiente, etapa aparte (toca el
+   selector de fotos de Android).
 7. Mermas y pérdidas (registro con su costo, sin descontar stock).
 
 Pendiente de definir con el autor (2026-12-05): **roles en la app**. Hoy todos los usuarios ven
 lo mismo, como un administrador. El esquema de Supabase ya tiene propietario, administrador y
 empleado, pero la app no los usa. Toca la autenticación, que no se modifica sin autorización:
 se hará como etapa aparte, después de acordar qué ve y qué puede hacer cada rol.
+Aviso conocido (existía antes de la etapa 4, visto el 2026-12-12): Kivy registra una vez «Clock: too
+much iteration done before the next frame» durante `herramientas/prueba_app.py`; las verificaciones
+pasan. Revisar en una etapa de rendimiento.
 También propuesto y sin decidir: indicadores económicos (dólar, euro, UF, IPC) desde
 mindicador.cl, que exigiría agregar el permiso de internet a la app.
