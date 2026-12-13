@@ -64,7 +64,7 @@ class RecetasScreen(MDScreen):
         acciones = self.acciones = MDBoxLayout(adaptive_size=True, spacing=dp(8), pos_hint={"center_y": 0.5})
         self.btn_unidades = e.boton("Confirmar unidades", lambda: setattr(self.manager, "current", "confirmar_unidades"),
                                     tipo="borde", ancho=dp(220))
-        self.btn_unidades.md_bg_color, self.btn_unidades.line_color = e.AMBAR_FONDO, e.get_color_from_hex("#FDE68A")
+        self.btn_unidades.md_bg_color, self.btn_unidades.line_color = e.AMBAR_FONDO, e.AMBAR_BORDE
         self.btn_unidades._txt.text_color = e.AMBAR_TEXTO
         self.btn_agregar = e.boton("+ Agregar ingrediente", lambda: self.abrir_dialogo(), tipo="primario", ancho=dp(200))
         acciones.add_widget(self.btn_unidades)
@@ -205,9 +205,9 @@ class RecetasScreen(MDScreen):
             extra = confirmaciones.cantidad_texto(sug.contenido, sug.unidad_contenido) if sug else "sin sugerencia"
             pill = e.pildora(f"Sin confirmar · {extra}", "ambar")
         nombre = e.capitalizar(insumo["nombre"])
-        precio = f"{e.pesos(insumo['precio'])} [color=#71717A]/ {insumo['unidad']}[/color]"
+        precio = f"{e.pesos(insumo['precio'])} [color={e.hexa(e.TEXTO_TENUE)}]/ {insumo['unidad']}[/color]"
         merma_txt = e.porcentaje(merma * 100, 0) if merma else "—"
-        costo_txt = f"[b]{e.pesos(costo)}[/b] [color=#A1A1AA]({signo}: {e.pesos(costo_otra)})[/color]"
+        costo_txt = f"[b]{e.pesos(costo)}[/b] [color={e.hexa(e.GRIS)}]({signo}: {e.pesos(costo_otra)})[/color]"
         abrir = lambda i=insumo: self.abrir_dialogo(i)
         if compacta:
             caja = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(4))
@@ -322,7 +322,7 @@ class RecetasScreen(MDScreen):
     def _etiqueta_estado(self):
         """Línea para avisar en el propio formulario por qué no se pudo guardar."""
         return MDLabel(text="", size_hint_y=None, height=dp(24), font_style="Body", role="small",
-                       theme_text_color="Custom", text_color=(0.85, 0.25, 0.25, 1))
+                       theme_text_color="Custom", text_color=e.ROJO)
 
     def _avisar(self, texto):
         self.estado_form.text = texto
@@ -475,7 +475,7 @@ class RecetasScreen(MDScreen):
     def _crear_vista_foto(self, ruta):
         """Recuadro de la foto: muestra la elegida o, si no hay, un aviso de que se puede tocar."""
         tarjeta = MDCard(size_hint_y=None, height=dp(150), radius=[dp(8)], theme_bg_color="Custom",
-                         md_bg_color=(0.92, 0.92, 0.95, 1), on_release=lambda *_: self._abrir_selector_imagen())
+                         md_bg_color=e.BORDE_SUAVE, on_release=lambda *_: self._abrir_selector_imagen())
         capa = MDRelativeLayout()
         self.preview_imagen = FitImage(source="", radius=[dp(8)], opacity=1 if ruta else 0)
         if ruta:
@@ -483,10 +483,10 @@ class RecetasScreen(MDScreen):
         self.preview_vacio = MDRelativeLayout(opacity=0 if ruta else 1)
         self.preview_vacio.add_widget(MDIcon(icon="image-plus", theme_font_size="Custom", font_size="40sp",
                                              pos_hint={"center_x": 0.5, "center_y": 0.62},
-                                             theme_text_color="Custom", text_color=(0.4, 0.45, 0.55, 1)))
+                                             theme_text_color="Custom", text_color=e.TEXTO_TENUE))
         self.preview_vacio.add_widget(MDLabel(text="Toca para elegir una foto", halign="center",
                                               size_hint_y=None, height=dp(24), pos_hint={"center_y": 0.3},
-                                              theme_text_color="Custom", text_color=(0.4, 0.45, 0.55, 1)))
+                                              theme_text_color="Custom", text_color=e.TEXTO_TENUE))
         capa.add_widget(self.preview_imagen)
         capa.add_widget(self.preview_vacio)
         tarjeta.add_widget(capa)
@@ -578,7 +578,7 @@ class RecetasScreen(MDScreen):
         
         self.estado_label = MDLabel(
             text="", size_hint_y=None, height=dp(24),
-            theme_text_color="Custom", text_color=(0.9, 0.3, 0.3, 1),
+            theme_text_color="Custom", text_color=e.ROJO,
             halign="center"
         )
 
@@ -627,7 +627,7 @@ class RecetasScreen(MDScreen):
     def _abrir_selector_insumo(self, boton):
         insumos = storage.get_insumos()
         if not insumos:
-            self.estado_label.text_color = (0.9, 0.3, 0.3, 1)
+            self.estado_label.text_color = e.ROJO
             self.estado_label.text = "Primero crea ingredientes en la pestaña Ingredientes."
             return
         items = [
@@ -642,30 +642,30 @@ class RecetasScreen(MDScreen):
         set_texto_boton(self.selector_insumo_btn, insumo["nombre"])
         self.menu.dismiss()
         # La cantidad se multiplica por el precio del insumo, así que va en su misma unidad
-        self.estado_label.text_color = (0.4, 0.45, 0.55, 1)
+        self.estado_label.text_color = e.TEXTO_TENUE
         self.estado_label.text = f"Cantidad en {insumo['unidad']}"
 
     def _agregar_insumo_a_receta(self):
         if not self._permite(permisos.EDITAR):
             return
         if not self._insumo_seleccionado:
-            self.estado_label.text_color = (0.9, 0.3, 0.3, 1)
+            self.estado_label.text_color = e.ROJO
             self.estado_label.text = "Toca 'Elegir ingrediente' y selecciona uno."
             return
         try:
             cantidad = float(self.cantidad_field.text or 0)
         except ValueError:
-            self.estado_label.text_color = (0.9, 0.3, 0.3, 1)
+            self.estado_label.text_color = e.ROJO
             self.estado_label.text = "La cantidad debe ser un número."
             return
         if cantidad <= 0:
-            self.estado_label.text_color = (0.9, 0.3, 0.3, 1)
+            self.estado_label.text_color = e.ROJO
             self.estado_label.text = "Ingresa una cantidad mayor a 0."
             return
 
         storage.add_insumo_a_plato(self._plato_editando["id"], self._insumo_seleccionado["id"], cantidad)
         self.estado_label.text = f"{self._insumo_seleccionado['nombre']} agregado."
-        self.estado_label.text_color = (0.2, 0.8, 0.4, 1)
+        self.estado_label.text_color = e.VERDE
         self.cantidad_field.text = ""
         set_texto_boton(self.selector_insumo_btn, "Elegir ingrediente")
         self._insumo_seleccionado = None

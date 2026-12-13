@@ -15,7 +15,6 @@ from kivymd.uix.scrollview import MDScrollView
 from services import rentabilidad as R
 from views import estado, estilo as e
 
-ROJO_BARRA = e.get_color_from_hex("#FCA5A5")
 COLUMNAS = [("NOMBRE", None, "left"), ("TIPO", dp(96), "left"), ("PRECIO", dp(96), "right"),
             ("COSTO", dp(96), "right"), ("MARGEN", dp(96), "right"), ("SUGERENCIA", dp(300), "left")]
 FILTROS = [("todo", "Todo"), (R.PREPARADO, "Preparados"), (R.PRODUCTO, "Productos")]
@@ -43,7 +42,7 @@ class BarraMargen(Widget):
         with self.canvas:
             Color(*e.FONDO)
             RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(4)])
-            Color(*(e.VERDE if self.margen >= 0 else ROJO_BARRA))
+            Color(*(e.VERDE if self.margen >= 0 else e.ROJO_BARRA))
             izq = min(cero, fin)
             RoundedRectangle(pos=(izq, self.y + dp(3)), size=(max(abs(fin - cero), dp(2)), self.height - dp(6)),
                              radius=[dp(3)])
@@ -208,7 +207,7 @@ class IngenieriaMenuScreen(MDScreen):
             e.celda(e.pesos(item.precio), COLUMNAS[2][1], "right"),
             e.celda(e.pesos(item.costo), COLUMNAS[3][1], "right"),
             e.celda(margen, COLUMNAS[4][1]),
-            e.celda(R.sugerencia(item), COLUMNAS[5][1], color=e.get_color_from_hex("#3F3F46")),
+            e.celda(R.sugerencia(item), COLUMNAS[5][1], color=e.TEXTO_BOTON),
         ], abrir, alto_min=dp(52))
 
     def _abrir(self, item):

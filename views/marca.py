@@ -25,6 +25,16 @@ TEXTO_SUAVE = get_color_from_hex("#5B6B80")
 HEX_AZUL_OSCURO = "0B1F3A"
 HEX_TURQUESA = "0E9A92"  # un poco más oscuro que TURQUESA para leerse bien sobre blanco
 
+_CLARO = {"TEXTO": TEXTO, "TEXTO_SUAVE": TEXTO_SUAVE, "HEX_AZUL_OSCURO": HEX_AZUL_OSCURO, "HEX_TURQUESA": HEX_TURQUESA}
+# Modo oscuro (2026-12-12): «Smart» claro y «Cost» en un turquesa luminoso; el sello del logo
+# sigue en azul oscuro.
+_OSCURO = {"TEXTO": get_color_from_hex("#F4F4F5"), "TEXTO_SUAVE": get_color_from_hex("#A1A1AA"),
+           "HEX_AZUL_OSCURO": "F4F4F5", "HEX_TURQUESA": "2DD4BF"}
+
+
+def aplicar_paleta(oscuro):
+    globals().update(_OSCURO if oscuro else _CLARO)
+
 
 def nombre_marca():
     """«Smart» en azul y «Cost» en turquesa (requiere markup=True)."""

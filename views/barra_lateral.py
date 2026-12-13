@@ -82,7 +82,7 @@ class ItemNavegacion(MDCard):
             self.icono.text_color = self.texto.text_color = e.GRIS
             return
         self.md_bg_color = e.ACENTO_FONDO if activo else e.BLANCO
-        color = e.ACENTO if activo else e.get_color_from_hex("#3F3F46")
+        color = e.ACENTO if activo else e.TEXTO_BOTON
         self.icono.text_color = color
         self.texto.text_color = color
         self.texto.bold = activo
@@ -156,6 +156,23 @@ class BarraLateral(MDBoxLayout):
         self.aviso.add_widget(e.boton("Confirmar unidades", lambda: self._al_navegar("confirmar_unidades"),
                                       tipo="borde", alto=dp(32)))
         self.add_widget(self.aviso)
+
+        # Apariencia (2026-12-12): automático (como el teléfono), claro u oscuro; vale para todos los roles
+        from views import tema
+        apariencia = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(4), padding=(0, dp(8), 0, 0))
+        apariencia.add_widget(e.etiqueta("APARIENCIA", "pequeno", e.GRIS, negrita=True))
+        self.seg_tema = e.Segmentado(None, list(tema.MODOS.items()), self._elegir_tema, activo=tema.preferencia())
+        for b in self.seg_tema.botones.values():
+            b._txt.font_style, b._txt.role = "Label", "medium"
+            b.width = (ANCHO_BARRA - dp(30)) / 3
+        apariencia.add_widget(self.seg_tema)
+        self.add_widget(apariencia)
+
+    def _elegir_tema(self, modo):
+        from kivymd.app import MDApp
+        app = MDApp.get_running_app()
+        if hasattr(app, "elegir_tema"):
+            app.elegir_tema(modo)
 
     def _dibujar_borde(self, *args):
         self._borde.pos = (self.right - dp(1), self.y)

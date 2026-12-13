@@ -10,6 +10,8 @@ import os
 from collections import OrderedDict
 
 from kivy.metrics import dp
+
+from views import estilo as e
 from kivymd.uix.screen import MDScreen
 from kivymd.uix.boxlayout import MDBoxLayout
 from kivymd.uix.scrollview import MDScrollView
@@ -118,7 +120,7 @@ def _crear_plato_con_insumos(nombre, precio_venta, mano_obra, lista_insumos):
 
 class PlantillasScreen(MDScreen):
     def __init__(self, **kwargs):
-        super().__init__(name="mis_plantillas", md_bg_color=(0.95, 0.95, 0.95, 1), **kwargs)
+        super().__init__(name="mis_plantillas", md_bg_color=e.FONDO, **kwargs)
         self.menu = None
         self.file_manager = None
         self._proteina = None
@@ -133,11 +135,11 @@ class PlantillasScreen(MDScreen):
 
         root.add_widget(
             MDLabel(text="Mis Plantillas", font_style="Headline", role="medium", bold=True, size_hint_y=None, height=dp(52),
-                    theme_text_color="Custom", text_color=(0.1, 0.1, 0.1, 1))
+                    theme_text_color="Custom", text_color=e.TITULO)
         )
 
         self.estado_label = alto_segun_texto(MDLabel(
-            text="", theme_text_color="Custom", text_color=(0.1, 0.1, 0.1, 1),
+            text="", theme_text_color="Custom", text_color=e.TITULO,
         ), dp(30))
         root.add_widget(self.estado_label)
 
@@ -160,11 +162,11 @@ class PlantillasScreen(MDScreen):
         # Alto adaptable: en un teléfono los textos ocupan más líneas que en el PC
         card = MDCard(
             orientation="vertical", size_hint_y=None, height=dp(100),
-            padding=dp(16), spacing=dp(10), theme_bg_color="Custom", md_bg_color=(1, 1, 1, 1), radius=[dp(10)],
+            padding=dp(16), spacing=dp(10), theme_bg_color="Custom", md_bg_color=e.BLANCO, radius=[dp(10)],
         )
         card.add_widget(alto_segun_texto(MDLabel(
             text="Generador de combinaciones", bold=True, font_style="Title", role="large",
-            theme_text_color="Custom", text_color=(0.1, 0.1, 0.1, 1),
+            theme_text_color="Custom", text_color=e.TITULO,
         ), dp(30)))
         card.add_widget(alto_segun_texto(MDLabel(
             text=f"{len(PROTEINAS)} proteínas × {len(GUARNICIONES)} guarniciones × {len(SALSAS)} salsas "
@@ -231,7 +233,7 @@ class PlantillasScreen(MDScreen):
 
     def _crear_combo(self):
         if not (self._proteina and self._guarnicion):
-            self.estado_label.text_color = (0.9, 0.3, 0.3, 1)
+            self.estado_label.text_color = e.ROJO
             self.estado_label.text = "Elige al menos proteína y guarnición."
             return
         nombre = self.nombre_combo_field.text.strip()
@@ -240,7 +242,7 @@ class PlantillasScreen(MDScreen):
         except ValueError:
             precio_venta = 0
         if not nombre or precio_venta <= 0:
-            self.estado_label.text_color = (0.9, 0.3, 0.3, 1)
+            self.estado_label.text_color = e.ROJO
             self.estado_label.text = "Falta el nombre o un precio de venta válido."
             return
 
@@ -250,7 +252,7 @@ class PlantillasScreen(MDScreen):
 
         _crear_plato_con_insumos(nombre, precio_venta, mano_obra=400, lista_insumos=insumos)
 
-        self.estado_label.text_color = (0.2, 0.8, 0.4, 1)
+        self.estado_label.text_color = e.VERDE
         self.estado_label.text = f"'{nombre}' se creó con su receta. Revísalo en Recetas y preparados."
         self.precio_combo_field.text = ""
 
@@ -259,11 +261,11 @@ class PlantillasScreen(MDScreen):
     def _seccion_importar_csv(self):
         card = MDCard(
             orientation="vertical", size_hint_y=None, height=dp(100),
-            padding=dp(16), spacing=dp(8), theme_bg_color="Custom", md_bg_color=(1, 1, 1, 1), radius=[dp(10)],
+            padding=dp(16), spacing=dp(8), theme_bg_color="Custom", md_bg_color=e.BLANCO, radius=[dp(10)],
         )
         card.add_widget(alto_segun_texto(MDLabel(
             text="Importar recetas desde CSV", bold=True, font_style="Title", role="large",
-            theme_text_color="Custom", text_color=(0.1, 0.1, 0.1, 1),
+            theme_text_color="Custom", text_color=e.TITULO,
         ), dp(30)))
         card.add_widget(alto_segun_texto(MDLabel(
             text="El archivo debe tener columnas: plato (nombre del preparado), precio_venta, mano_obra, "
@@ -288,25 +290,25 @@ class PlantillasScreen(MDScreen):
     def _csv_elegido(self, ruta):
         self.file_manager.close()
         if not ruta.lower().endswith(".csv"):
-            self.estado_label.text_color = (0.9, 0.3, 0.3, 1)
+            self.estado_label.text_color = e.ROJO
             self.estado_label.text = "Ese archivo no es un .csv"
             return
 
         try:
             platos_data = leer_csv_recetas(ruta)
         except (OSError, ValueError) as e:
-            self.estado_label.text_color = (0.9, 0.3, 0.3, 1)
+            self.estado_label.text_color = e.ROJO
             self.estado_label.text = f"Error leyendo el CSV: {e}"
             return
         if not platos_data:
-            self.estado_label.text_color = (0.9, 0.3, 0.3, 1)
+            self.estado_label.text_color = e.ROJO
             self.estado_label.text = "El CSV no tiene filas con recetas."
             return
 
         for nombre_plato, datos in platos_data.items():
             _crear_plato_con_insumos(nombre_plato, datos["precio_venta"], datos["mano_obra"], datos["insumos"])
 
-        self.estado_label.text_color = (0.2, 0.8, 0.4, 1)
+        self.estado_label.text_color = e.VERDE
         self.estado_label.text = f"Se importaron {len(platos_data)} preparado(s) desde el CSV."
 
     # ---------- Sección 3: accesos rápidos (recetas típicas) ----------
@@ -316,7 +318,7 @@ class PlantillasScreen(MDScreen):
         contenedor.bind(minimum_height=contenedor.setter("height"))
         contenedor.add_widget(MDLabel(
             text="Accesos rápidos", bold=True, font_style="Title", role="large",
-            theme_text_color="Custom", text_color=(0.1, 0.1, 0.1, 1), size_hint_y=None, height=dp(30),
+            theme_text_color="Custom", text_color=e.TITULO, size_hint_y=None, height=dp(30),
         ))
         for plantilla in PLANTILLAS:
             contenedor.add_widget(self._tarjeta_plantilla(plantilla))
@@ -325,10 +327,10 @@ class PlantillasScreen(MDScreen):
     def _tarjeta_plantilla(self, plantilla):
         card = MDCard(
             orientation="vertical", size_hint_y=None, height=dp(100),
-            padding=dp(12), spacing=dp(4), theme_bg_color="Custom", md_bg_color=(1, 1, 1, 1), radius=[dp(10)],
+            padding=dp(12), spacing=dp(4), theme_bg_color="Custom", md_bg_color=e.BLANCO, radius=[dp(10)],
         )
         card.add_widget(alto_segun_texto(MDLabel(text=plantilla["nombre"], bold=True,
-                                                 theme_text_color="Custom", text_color=(0.1, 0.1, 0.1, 1)), dp(24)))
+                                                 theme_text_color="Custom", text_color=e.TITULO), dp(24)))
         card.add_widget(alto_segun_texto(MDLabel(
             text=f"{len(plantilla['insumos'])} ingredientes  ·  venta sugerida ${plantilla['precio_venta_sugerido']:,.0f}",
             theme_text_color="Secondary",
@@ -347,5 +349,5 @@ class PlantillasScreen(MDScreen):
         _crear_plato_con_insumos(
             plantilla["nombre"], plantilla["precio_venta_sugerido"], plantilla["mano_obra_sugerida"], insumos
         )
-        self.estado_label.text_color = (0.2, 0.8, 0.4, 1)
+        self.estado_label.text_color = e.VERDE
         self.estado_label.text = f"'{plantilla['nombre']}' se agregó con su receta completa."

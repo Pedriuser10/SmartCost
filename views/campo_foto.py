@@ -24,7 +24,6 @@ from views.utils import set_texto_boton
 
 EXTENSIONES_FOTO = (".png", ".jpg", ".jpeg", ".webp")
 LADO_VISTA = 720  # px: nítida en el diálogo sin decodificar la foto completa
-GRIS = (0.4, 0.45, 0.55, 1)
 
 
 class CampoFoto(MDBoxLayout):
@@ -44,10 +43,10 @@ class CampoFoto(MDBoxLayout):
         self.vacio = MDRelativeLayout()
         self.vacio.add_widget(MDIcon(icon="image-plus", theme_font_size="Custom", font_size="40sp",
                                      pos_hint={"center_x": 0.5, "center_y": 0.62},
-                                     theme_text_color="Custom", text_color=GRIS))
+                                     theme_text_color="Custom", text_color=e.TEXTO_TENUE))
         self.vacio.add_widget(MDLabel(text="Toca para elegir una foto (opcional)", halign="center",
                                       size_hint_y=None, height=dp(24), pos_hint={"center_y": 0.3},
-                                      theme_text_color="Custom", text_color=GRIS))
+                                      theme_text_color="Custom", text_color=e.TEXTO_TENUE))
         capa.add_widget(self.vista)
         capa.add_widget(self.vacio)
         self.tarjeta.add_widget(capa)

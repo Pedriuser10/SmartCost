@@ -15,33 +15,59 @@ from kivymd.uix.label import MDLabel
 
 from views.utils import alto_segun_texto, set_texto_boton
 
-FONDO = get_color_from_hex("#FAFAFA")
-BLANCO = (1, 1, 1, 1)
-BORDE = get_color_from_hex("#E4E4E7")
-BORDE_SUAVE = get_color_from_hex("#F4F4F5")
-TITULO = get_color_from_hex("#18181B")
-TEXTO = get_color_from_hex("#52525B")
-TEXTO_TENUE = get_color_from_hex("#71717A")
-GRIS = get_color_from_hex("#A1A1AA")
-GRIS_CLARO = get_color_from_hex("#D4D4D8")
-ACENTO = get_color_from_hex("#0F766E")
-ACENTO_FONDO = get_color_from_hex("#F0FDFA")
-VERDE = get_color_from_hex("#15803D")
-VERDE_FONDO = get_color_from_hex("#F0FDF4")
-AMBAR = get_color_from_hex("#B45309")
-AMBAR_FONDO = get_color_from_hex("#FFFBEB")
-AMBAR_TEXTO = get_color_from_hex("#92400E")
-ROJO = get_color_from_hex("#B91C1C")
-ROJO_FONDO = get_color_from_hex("#FEF2F2")
-NEGRO = get_color_from_hex("#18181B")
-
-TONO = {
-    "verde": (VERDE_FONDO, VERDE),
-    "ambar": (AMBAR_FONDO, AMBAR_TEXTO),
-    "rojo": (ROJO_FONDO, ROJO),
-    "acento": (ACENTO_FONDO, ACENTO),
-    "gris": (BORDE_SUAVE, TEXTO),
+# Dos paletas (modo claro y modo oscuro, 2026-12-12). La clara es la del prototipo aprobado; la
+# oscura usa los mismos tonos de zinc y acentos más luminosos para leerse sobre fondo oscuro.
+# views/tema.py elige una al abrir la app (como el teléfono, o la que elija el usuario) y llama
+# a aplicar_paleta(); las pantallas leen e.FONDO, e.TEXTO, etc. al dibujarse.
+# BLANCO es la superficie de tarjetas, filas y campos (blanca en claro, gris muy oscuro en oscuro);
+# para texto o íconos encima de un botón de acento se usa SOBRE_ACENTO.
+PALETAS = {
+    "claro": {
+        "FONDO": "#FAFAFA", "BLANCO": "#FFFFFF", "BORDE": "#E4E4E7", "BORDE_SUAVE": "#F4F4F5",
+        "TITULO": "#18181B", "TEXTO": "#52525B", "TEXTO_TENUE": "#71717A", "GRIS": "#A1A1AA",
+        "GRIS_CLARO": "#D4D4D8", "ACENTO": "#0F766E", "ACENTO_FONDO": "#F0FDFA", "VERDE": "#15803D",
+        "VERDE_FONDO": "#F0FDF4", "AMBAR": "#B45309", "AMBAR_FONDO": "#FFFBEB", "AMBAR_TEXTO": "#92400E",
+        "AMBAR_BORDE": "#FDE68A", "ROJO": "#B91C1C", "ROJO_FONDO": "#FEF2F2", "ROJO_BARRA": "#FCA5A5",
+        "NEGRO": "#18181B", "SOBRE_NEGRO": "#FFFFFF", "SOBRE_ACENTO": "#FFFFFF", "TEXTO_BOTON": "#3F3F46",
+    },
+    "oscuro": {
+        "FONDO": "#0F0F12", "BLANCO": "#1C1C21", "BORDE": "#34343B", "BORDE_SUAVE": "#26262C",
+        "TITULO": "#F4F4F5", "TEXTO": "#C9C9D1", "TEXTO_TENUE": "#A1A1AA", "GRIS": "#71717A",
+        "GRIS_CLARO": "#52525B", "ACENTO": "#2DD4BF", "ACENTO_FONDO": "#0D2E2B", "VERDE": "#4ADE80",
+        "VERDE_FONDO": "#0F2A1A", "AMBAR": "#FBBF24", "AMBAR_FONDO": "#2E2410", "AMBAR_TEXTO": "#FCD34D",
+        "AMBAR_BORDE": "#6B5212", "ROJO": "#F87171", "ROJO_FONDO": "#3A1517", "ROJO_BARRA": "#7F1D1D",
+        "NEGRO": "#E4E4E7", "SOBRE_NEGRO": "#18181B", "SOBRE_ACENTO": "#042F2E", "TEXTO_BOTON": "#E4E4E7",
+    },
 }
+OSCURO = False
+
+
+def aplicar_paleta(oscuro):
+    """Cambia los colores del módulo. Lo que ya está dibujado no cambia: views/tema.py redibuja la app."""
+    global OSCURO, TONO
+    OSCURO = bool(oscuro)
+    for nombre, codigo in PALETAS["oscuro" if oscuro else "claro"].items():
+        globals()[nombre] = get_color_from_hex(codigo)
+    TONO = {
+        "verde": (VERDE_FONDO, VERDE),
+        "ambar": (AMBAR_FONDO, AMBAR_TEXTO),
+        "rojo": (ROJO_FONDO, ROJO),
+        "acento": (ACENTO_FONDO, ACENTO),
+        "gris": (BORDE_SUAVE, TEXTO),
+    }
+
+
+def aclarar(color, cuanto):
+    """Mezcla el color con blanco (0 = igual, 1 = blanco). Para íconos de color sobre fondo oscuro."""
+    return tuple(c + (1 - c) * cuanto for c in color[:3]) + (1,)
+
+
+def hexa(color):
+    """Color → «#RRGGBB» para el markup [color=…] de Kivy."""
+    return "#" + "".join(f"{round(c * 255):02X}" for c in color[:3])
+
+
+aplicar_paleta(False)
 
 ESTILOS = {
     "titulo": ("Headline", "small"), "subtitulo": ("Title", "medium"), "cuerpo": ("Body", "medium"),
@@ -70,8 +96,9 @@ def tono_margen(margen):
     return "verde" if margen >= 30 else "ambar" if margen >= 0 else "rojo"
 
 
-def etiqueta(texto, estilo="cuerpo", color=TITULO, negrita=False, **kw):
+def etiqueta(texto, estilo="cuerpo", color=None, negrita=False, **kw):
     fuente, rol = ESTILOS[estilo]
+    color = TITULO if color is None else color
     return alto_segun_texto(MDLabel(text=texto, font_style=fuente, role=rol, bold=negrita,
                                     theme_text_color="Custom", text_color=color, **kw))
 
@@ -91,9 +118,10 @@ def tarjeta(**kw):
 
 class TextoLigero(Label):
     """Como MDLabel con font_style/role fijos, pero sin el sistema de temas."""
-    text_color = ColorProperty(TITULO)
+    text_color = ColorProperty((0, 0, 0, 1))
 
     def __init__(self, fuente="Body", rol="medium", ajustar=True, **kw):
+        kw.setdefault("text_color", TITULO)  # de la paleta vigente, no la de cuando se cargó el módulo
         from kivymd.app import MDApp
         estilo = MDApp.get_running_app().theme_cls.font_styles[fuente][rol]
         kw.setdefault("font_name", estilo["font-name"])
@@ -175,9 +203,9 @@ def boton(texto, al_tocar, tipo="borde", alto=dp(38), ancho=None):
 
 def estilo_boton(b, tipo):
     fondo, texto, borde = {
-        "primario": (ACENTO, BLANCO, ACENTO),
-        "borde": (BLANCO, get_color_from_hex("#3F3F46"), BORDE),
-        "oscuro": (NEGRO, BLANCO, NEGRO),
+        "primario": (ACENTO, SOBRE_ACENTO, ACENTO),
+        "borde": (BLANCO, TEXTO_BOTON, BORDE),
+        "oscuro": (NEGRO, SOBRE_NEGRO, NEGRO),
         "plano": (BLANCO, TEXTO, BLANCO),
     }[tipo]
     b.md_bg_color, b._txt.text_color, b.line_color = fondo, texto, borde
@@ -212,12 +240,12 @@ class Segmentado(MDBoxLayout):
         self._al_elegir(clave)
 
 
-def celda(contenido, ancho=None, alin="left", estilo="cuerpo", color=TITULO, negrita=False, markup=False):
+def celda(contenido, ancho=None, alin="left", estilo="cuerpo", color=None, negrita=False, markup=False):
     """Celda de tabla: texto o widget, con ancho fijo opcional."""
     if isinstance(contenido, str):
         fuente, rol = ESTILOS[estilo]
         w = TextoLigero(fuente, rol, text=contenido, bold=negrita, halign=alin, markup=markup,
-                        text_color=color, size_hint_y=None)
+                        text_color=TITULO if color is None else color, size_hint_y=None)
     else:
         w = contenido
     w.pos_hint = {"center_y": 0.5}

@@ -25,6 +25,7 @@ from kivy.utils import get_color_from_hex
 from services import auth
 from services.analytics_service import registrar_evento
 from views import marca
+from views import fondo
 from views.fondo import FONDO, FondoPuntos
 from views.utils import alto_segun_texto
 
@@ -40,9 +41,25 @@ ROJO = get_color_from_hex("#9B1C14")
 FONDO_ERROR = get_color_from_hex("#FDECEA")
 FONDO_EXITO = get_color_from_hex("#E3F3EA")
 BORDE_CAMPO = get_color_from_hex("#D5DDE6")
+SOBRE_ACENTO = (1, 1, 1, 1)              # texto del botón principal (blanco en los dos modos)
+
+_CLARO = {n: globals()[n] for n in ("FONDO_PESTANAS", "BLANCO", "TEXTO", "TEXTO_ETIQUETA", "TEXTO_SUAVE", "ACENTO",
+                                    "DESHABILITADO", "VERDE", "ROJO", "FONDO_ERROR", "FONDO_EXITO", "BORDE_CAMPO")}
+_OSCURO = {n: get_color_from_hex(c) for n, c in (
+    ("FONDO_PESTANAS", "#26262C"), ("BLANCO", "#1C1C21"), ("TEXTO", "#F4F4F5"), ("TEXTO_ETIQUETA", "#E4E4E7"),
+    ("TEXTO_SUAVE", "#A1A1AA"), ("ACENTO", "#0E7C7B"), ("DESHABILITADO", "#2A2A31"), ("VERDE", "#4ADE80"),
+    ("ROJO", "#F87171"), ("FONDO_ERROR", "#3A1517"), ("FONDO_EXITO", "#0F2A1A"), ("BORDE_CAMPO", "#3F3F46"))}
 
 
-def _etiqueta(texto="", estilo=("Body", "medium"), color=TEXTO, negrita=False, **kw):
+def aplicar_paleta(oscuro):
+    """Modo oscuro (2026-12-12): views/tema.py la llama antes de dibujar la pantalla."""
+    global FONDO
+    globals().update(_OSCURO if oscuro else _CLARO)
+    FONDO = fondo.FONDO
+
+
+def _etiqueta(texto="", estilo=("Body", "medium"), color=None, negrita=False, **kw):
+    color = TEXTO if color is None else color
     return alto_segun_texto(MDLabel(text=texto, font_style=estilo[0], role=estilo[1], bold=negrita,
                                     theme_text_color="Custom", text_color=color, **kw))
 
@@ -147,8 +164,8 @@ class LoginScreen(MDScreen):
         # Tarjeta tocable en vez de MDButton: así el texto va centrado con la flecha a la derecha
         # (MDButton de KivyMD 2.0 alinea su contenido a la izquierda)
         self.txt_accion = MDLabel(text="", adaptive_size=True, font_style="Title", role="medium", bold=True,
-                                  theme_text_color="Custom", text_color=BLANCO, pos_hint={"center_y": 0.5})
-        self.ico_accion = MDIcon(icon="arrow-right", theme_text_color="Custom", text_color=BLANCO,
+                                  theme_text_color="Custom", text_color=SOBRE_ACENTO, pos_hint={"center_y": 0.5})
+        self.ico_accion = MDIcon(icon="arrow-right", theme_text_color="Custom", text_color=SOBRE_ACENTO,
                                  size_hint_x=None, width=dp(24), pos_hint={"center_y": 0.5})
         self.btn_accion = MDCard(style="filled", theme_bg_color="Custom", md_bg_color=ACENTO,
                                  size_hint_y=None, height=dp(54), radius=[dp(14)], padding=(dp(16), 0),
@@ -282,7 +299,7 @@ class LoginScreen(MDScreen):
     def _boton_habilitado(self, habilitado):
         self.btn_accion.disabled = not habilitado
         self.btn_accion.md_bg_color = ACENTO if habilitado else DESHABILITADO
-        color = BLANCO if habilitado else TEXTO_SUAVE
+        color = SOBRE_ACENTO if habilitado else TEXTO_SUAVE
         self.txt_accion.text_color = color
         self.ico_accion.text_color = color
 

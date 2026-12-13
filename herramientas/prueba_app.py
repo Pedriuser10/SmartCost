@@ -743,6 +743,43 @@ class PruebaApp(main.SmartCostApp):
         verificar("la vitrina elimina el preparado", len(storage.get_platos()) == antes - 1
                   and menu.lbl_total.text == f"{antes - 1} en vitrina", menu.lbl_total.text)
 
+    # ---------- modo claro y oscuro (2026-12-12) ----------
+
+    def paso_10zn_elegir_modo_oscuro(self):
+        # sesión del propietario (10zk), en la Vitrina
+        from views import estilo
+        self._modo_inicial = estilo.OSCURO
+        self._raiz_antes = self.root
+        self.root.barra.seg_tema.elegir("oscuro")
+
+    def paso_10zo_modo_oscuro_aplicado(self):
+        import json
+        from views import estilo, tema
+        # si el sistema ya estaba oscuro no hay nada que redibujar
+        verificar("«Oscuro» deja la app en modo oscuro", estilo.OSCURO and self.theme_cls.theme_style == "Dark"
+                  and (self.root is not self._raiz_antes or self._modo_inicial), f"{estilo.OSCURO} / {self.theme_cls.theme_style}")
+        verificar("al cambiar de modo sigue en la misma pantalla y con la sesión", self.root.current == "menu_visual"
+                  and self.root.barra.lbl_cuenta.text.startswith("chef_prueba"), self.root.current)
+        with open(os.path.join(DATOS, "datos", tema.NOMBRE_ARCHIVO), encoding="utf-8") as f:
+            verificar("la elección se guarda en este dispositivo", json.load(f) == {"tema": "oscuro"})
+        self._foto("25_vitrina_oscura")
+
+    def paso_10zp_elegir_claro(self):
+        self._raiz_antes = self.root
+        self.root.barra.seg_tema.elegir("claro")
+
+    def paso_10zq_modo_claro_aplicado(self):
+        from views import estilo
+        verificar("«Claro» vuelve al modo claro", not estilo.OSCURO and self.root is not self._raiz_antes
+                  and self.theme_cls.theme_style == "Light" and estilo.FONDO == estilo.get_color_from_hex("#FAFAFA"))
+        self.root.barra.seg_tema.elegir("automatico")
+
+    def paso_10zr_automatico_como_el_sistema(self):
+        from views import estilo, tema
+        verificar("«Automático» sigue el modo del sistema", estilo.OSCURO == tema.sistema_oscuro() == self._modo_inicial
+                  and tema.preferencia() == tema.AUTOMATICO, f"{estilo.OSCURO} / {tema.sistema_oscuro()}")
+        verificar("sin cambios en el sistema, no se redibuja", not self.revisar_tema())
+
     def paso_11_cerrar_sesion(self):
         self.root.ir_a("inicio")
         self._pantalla("inicio")._cerrar_sesion()

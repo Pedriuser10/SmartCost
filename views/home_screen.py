@@ -110,8 +110,10 @@ class HomeScreen(MDScreen):
         self.grid = MDGridLayout(cols=3, spacing=dp(14), adaptive_height=True)
         self.tarjetas = []
         for titulo, texto, icono, color, fondo, pantalla in MODULES:
-            card = ModuleCard(title=titulo, subtitle=texto, icon=icono, icon_color=get_color_from_hex(color),
-                              tile_color=get_color_from_hex(fondo))
+            icono_color, cuadro = get_color_from_hex(color), get_color_from_hex(fondo)
+            if e.OSCURO:  # modo oscuro: el pastel se vuelve un velo del mismo color y el ícono se aclara
+                icono_color, cuadro = e.aclarar(icono_color, 0.45), (*icono_color[:3], 0.22)
+            card = ModuleCard(title=titulo, subtitle=texto, icon=icono, icon_color=icono_color, tile_color=cuadro)
             card.bind(on_release=lambda _w, p=pantalla: self._ir(p))
             card.bind(natural=self._igualar_filas)
             self.grid.add_widget(card)
@@ -228,11 +230,11 @@ class HomeScreen(MDScreen):
             r = ventas_srv.resumen(ventas_mod.listar(*perdidas.periodo("mes", hoy)))
         except ventas_mod.ErrorVenta:
             valor.text, valor.text_color = "—", e.TITULO
-            detalle.text = "[color=#B91C1C]No se pudo leer el archivo de ventas.[/color]"
+            detalle.text = f"[color={e.hexa(e.ROJO)}]No se pudo leer el archivo de ventas.[/color]"
             return
         valor.text, valor.text_color = e.pesos(r["total"]), e.TITULO
         if r["ventas"]:
-            color = "#15803D" if r["utilidad"] >= 0 else "#B91C1C"
+            color = e.hexa(e.VERDE if r["utilidad"] >= 0 else e.ROJO)
             detalle.text = (f'[color={color}][b]{e.pesos(r["utilidad"])}[/b][/color] de utilidad · '
                             f'{_n(r["ventas"], "venta", "ventas")}')
         else:
@@ -246,7 +248,7 @@ class HomeScreen(MDScreen):
             registros = mermas.listar(*perdidas.periodo("mes", hoy))
         except mermas.ErrorMerma:
             valor.text, valor.text_color = "—", e.TITULO
-            detalle.text = "[color=#B91C1C]No se pudo leer el archivo de mermas.[/color]"
+            detalle.text = f"[color={e.hexa(e.ROJO)}]No se pudo leer el archivo de mermas.[/color]"
             return
         r = perdidas.resumen(registros)
         valor.text = e.pesos(r["total"])
@@ -307,19 +309,19 @@ class HomeScreen(MDScreen):
             v1.text, v1.text_color = e.porcentaje(promedio), e.TONO[e.tono_margen(promedio)][1]
             n_prod = r["total"] - datos["preparados"]
             partes = f'{_n(datos["preparados"], "preparado", "preparados")} y {_n(n_prod, "producto", "productos")}'
-            d1.text = (f'[color=#B91C1C][b]{r["con_perdida"]} de {r["total"]}[/b][/color] con pérdida · {partes}'
+            d1.text = (f'[color={e.hexa(e.ROJO)}][b]{r["con_perdida"]} de {r["total"]}[/b][/color] con pérdida · {partes}'
                        if r["con_perdida"] else partes)
             mejor = r["mas_rentable"]
             v2.text = e.capitalizar(mejor.nombre)
             clase = "preparado" if mejor.tipo == R.PREPARADO else "producto"
-            d2.text = (f"[color=#15803D][b]{e.porcentaje(mejor.margen)}[/b][/color] de margen · {clase} · "
+            d2.text = (f"[color={e.hexa(e.VERDE)}][b]{e.porcentaje(mejor.margen)}[/b][/color] de margen · {clase} · "
                        f"{e.pesos(mejor.utilidad)} por venta")
         else:
             v1.text, v1.text_color, d1.text = "—", e.TITULO, "Aún no hay preparados ni productos."
             v2.text, d2.text = "—", ""
 
         if stock is None:
-            v3.text, d3.text = "—", "[color=#B91C1C]No se pudo leer el archivo de productos.[/color]"
+            v3.text, d3.text = "—", f"[color={e.hexa(e.ROJO)}]No se pudo leer el archivo de productos.[/color]"
         elif not stock["total"]:
             v3.text, d3.text = "0", "Agrega lo que compras y revendes."
         else:
@@ -329,7 +331,7 @@ class HomeScreen(MDScreen):
                 avisos.append(f'{stock["agotados"]} sin stock')
             if stock["bajo_minimo"]:
                 avisos.append(f'{stock["bajo_minimo"]} bajo el mínimo')
-            d3.text = (f'[color=#B45309][b]{" · ".join(avisos)}[/b][/color]' if avisos else "Stock al día")
+            d3.text = (f'[color={e.hexa(e.AMBAR)}][b]{" · ".join(avisos)}[/b][/color]' if avisos else "Stock al día")
 
         v4.text = str(len(insumos))
         try:

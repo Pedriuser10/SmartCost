@@ -51,6 +51,25 @@ AVISO = {
     "igual": ((0.89, 0.953, 0.918, 1), (0.106, 0.42, 0.263, 1)),
     "neutro": (FONDO, TEXTO_SUAVE),
 }
+SOBRE_ACENTO = (1, 1, 1, 1)
+
+_CLARO = {n: globals()[n] for n in ("FONDO", "BLANCO", "BORDE", "BORDE_CONTROL", "TEXTO", "TEXTO_SUAVE", "ACENTO",
+                                    "ACENTO_SUAVE", "SOBRE_ACENTO")}
+_CLARO.update(PILDORA=dict(PILDORA), AVISO=dict(AVISO))
+
+
+def aplicar_paleta(oscuro):
+    """Modo oscuro (2026-12-12): toma los colores oscuros de views/estilo.py (ya aplicados por views/tema.py)."""
+    if not oscuro:
+        globals().update({k: (dict(v) if isinstance(v, dict) else v) for k, v in _CLARO.items()})
+        return
+    from views import estilo as e
+    globals().update(FONDO=e.FONDO, BLANCO=e.BLANCO, BORDE=e.BORDE, BORDE_CONTROL=e.GRIS_CLARO, TEXTO=e.TITULO,
+                     TEXTO_SUAVE=e.TEXTO, ACENTO=e.ACENTO, ACENTO_SUAVE=e.ACENTO_FONDO, SOBRE_ACENTO=e.SOBRE_ACENTO)
+    PILDORA.update(sugerencia=e.TONO["acento"], sin=e.TONO["ambar"], revisar=e.TONO["rojo"], listo=e.TONO["verde"])
+    AVISO.update(cambia=e.TONO["ambar"], igual=e.TONO["verde"], neutro=(e.FONDO, e.TEXTO))
+
+
 FILTROS = (("pendientes", "Pendientes"), ("revisar", "Revisar"), ("listos", "Listos"))
 ESTADO_A_FILTRO = {conf.PENDIENTE: "pendientes", conf.REVISAR: "revisar", conf.CONFIRMADO: "listos"}
 
@@ -105,7 +124,7 @@ def marcar_boton(b, activo, deshabilitado=False):
     if deshabilitado:
         b.md_bg_color, b._txt.text_color = BORDE, TEXTO_SUAVE
     elif activo:
-        b.md_bg_color, b._txt.text_color = ACENTO, BLANCO
+        b.md_bg_color, b._txt.text_color = ACENTO, SOBRE_ACENTO
     else:
         b.md_bg_color, b._txt.text_color = BLANCO, TEXTO
     b.theme_line_color = "Custom"

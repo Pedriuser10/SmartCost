@@ -10,6 +10,13 @@ PUNTO = (211, 219, 227)                  # #d3dbe3
 PASO_PUNTOS = 20                         # separación de los puntos (dp)
 
 
+def aplicar_paleta(oscuro):
+    """Modo oscuro (2026-12-12): fondo casi negro y puntos apenas visibles."""
+    global FONDO, PUNTO
+    FONDO = get_color_from_hex("#0F0F12" if oscuro else "#FAFBFC")
+    PUNTO = (44, 44, 52) if oscuro else (211, 219, 227)
+
+
 def _textura_puntos(paso, radio):
     """Mosaico de paso×paso píxeles con un punto suave al centro; se repite en todo el fondo."""
     buf = bytearray(paso * paso * 4)

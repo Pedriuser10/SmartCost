@@ -1134,6 +1134,19 @@ tests` y `python3 herramientas/prueba_app.py` a 1280 y 432 px):
    Plantillas, Acerca de y «Avisar cuando queden»; vaciar las recetas de ejemplo; y el botón
    flotante «atrás» (queda para revisarlo con Ignacio). Siguen en la historia de git.
    Pruebas: 7 nuevas en `tests/test_ventas.py` y pasos 10zha a 10zhd de `herramientas/prueba_app.py`.
+13. Modo claro y modo oscuro (2026-12-12, pedido del autor: «como los teléfonos»). Rama
+   `feature/modo-oscuro`, sobre `integracion/pos-ignacio`.
+   - Por defecto **Automático**: la app sigue el modo del teléfono (Android, vía pyjnius) y lo
+     vuelve a revisar al volver a la app y cada 2 s mientras está abierta (el manifiesto declara
+     uiMode, así que Android no la reinicia). En la barra lateral, «Apariencia» permite fijar
+     Claro u Oscuro en ese dispositivo (`datos/preferencias.json`).
+   - `views/estilo.py` tiene dos paletas (`PALETAS`); la clara es exactamente la aprobada. Al
+     cambiar de modo, `main.py` vuelve a crear las pantallas con la otra paleta, en la misma
+     pantalla y con la misma sesión. Los módulos con colores propios (inicio de sesión, Unidades,
+     marca, fondo) tienen su versión oscura; los colores fijos de otras pantallas pasaron a la
+     paleta. No cambia ningún cálculo ni dato.
+   - En el PC, «Automático» es claro; `SMARTCOST_TEMA_SISTEMA=oscuro` simula un teléfono en modo
+     oscuro para las pruebas. Pasos 10zn a 10zr de `herramientas/prueba_app.py`.
 **Pruebas de interfaz en este PC (2026-12-12):** con la GPU Intel, `prueba_app.py` colgó dos
 veces el controlador i915 y cerró la sesión gráfica. Correrlas siempre con renderizado por
 software, `LIBGL_ALWAYS_SOFTWARE=1` (llvmpipe; más lento, sin riesgo para la GPU), de a una.
