@@ -21,6 +21,11 @@ for _ in $(seq 1 60); do
     sleep 2
 done
 
+# La imagen trae una tabla auth.users antigua: se le agrega la columna que tiene Supabase hoy
+# (la usan las invitaciones). Solo en este contenedor desechable.
+docker exec -i "$NOMBRE" psql -U supabase_admin -d postgres -h localhost -X -q -v ON_ERROR_STOP=1 \
+    -c "alter table auth.users add column if not exists email_confirmed_at timestamptz" >/dev/null
+
 aplicar() { for m in "$DIR"/migrations/*.sql; do psql_ < "$m"; done; }
 aplicar && echo "migraciones aplicadas: $(ls "$DIR"/migrations/*.sql | wc -l)"
 fallos=0

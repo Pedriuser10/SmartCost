@@ -1,0 +1,5 @@
+{
+  "_ayuda": "Copia este archivo como data/nube.json (no se sube a git). url: Project URL de Supabase (Settings → API). anon_key: la clave pública «anon» o «publishable». NUNCA pongas aquí la clave service_role ni secret.",
+  "url": "https://TU-PROYECTO.supabase.co",
+  "anon_key": "PEGA-AQUI-LA-CLAVE-ANON"
+}

@@ -13,6 +13,11 @@ existían no tenían: la primera que inicia sesión queda como propietario y las
 lector, hasta que el propietario les asigne otro. «Crear cuenta» solo sirve si no hay
 ninguna cuenta (esa primera queda como propietario); después las crea el propietario o un
 administrador con una contraseña temporal que hay que cambiar al entrar.
+
+Google (2026-12-12, services/cuentas_google.py): también se puede entrar con una cuenta de
+Google; el rol lo da el servidor. No cambia nada de las cuentas locales (hash, sal, bloqueo).
+`metodo_actual` dice cómo se entró: las funciones que piden la contraseña propia (cambiarla,
+traspasar la propiedad) solo sirven con una cuenta local.
 """
 import hashlib
 import hmac
@@ -43,6 +48,8 @@ _COMUNES = {
 # Usuario con sesión iniciada (None si nadie ha entrado), su rol y si debe cambiar la clave
 usuario_actual = None
 rol_actual = None
+LOCAL, GOOGLE = "local", "google"
+metodo_actual = None
 debe_cambiar_clave = False
 
 
@@ -148,15 +155,24 @@ def iniciar_sesion(nombre, password):
         rol = LECTOR if usuarios.hay_rol(PROPIETARIO) else PROPIETARIO
         cambios["rol"] = rol
     usuarios.actualizar_usuario(nombre, **cambios)
-    global rol_actual, debe_cambiar_clave
-    usuario_actual, rol_actual = datos["nombre"], rol
+    global rol_actual, debe_cambiar_clave, metodo_actual
+    usuario_actual, rol_actual, metodo_actual = datos["nombre"], rol, LOCAL
     debe_cambiar_clave = bool(datos.get("debe_cambiar_clave"))
     return True, f"Bienvenido, {usuario_actual}."
 
 
 def cerrar_sesion():
-    global usuario_actual, rol_actual, debe_cambiar_clave
-    usuario_actual, rol_actual, debe_cambiar_clave = None, None, False
+    global usuario_actual, rol_actual, debe_cambiar_clave, metodo_actual
+    usuario_actual, rol_actual, debe_cambiar_clave, metodo_actual = None, None, False, None
+
+
+def entrar_con_google(correo, nombre, rol):
+    """Sesión de alguien que entró con Google; `rol` viene del servidor (miembros del negocio)."""
+    global usuario_actual, rol_actual, debe_cambiar_clave, metodo_actual
+    if rol not in ROLES:
+        raise ValueError(f"Rol desconocido: {rol}")
+    usuario_actual, rol_actual, debe_cambiar_clave, metodo_actual = correo, rol, False, GOOGLE
+    return True, f"Bienvenido, {nombre or correo}."
 
 
 # ---------- cuenta propia ----------
@@ -166,6 +182,8 @@ def cambiar_clave(actual, nueva, confirmacion):
     global debe_cambiar_clave
     if not usuario_actual:
         return False, "No hay una sesión iniciada."
+    if metodo_actual != LOCAL:
+        return False, "Entraste con Google: tu contraseña se cambia en tu cuenta de Google."
     datos = usuarios.get_usuario(usuario_actual)
     if not datos or not hmac.compare_digest(
             datos["hash"], _hash(actual, bytes.fromhex(datos["salt"]), datos.get("iteraciones", 200_000))):
@@ -275,6 +293,8 @@ def transferir_propiedad(nombre, password_propia):
     global rol_actual
     if rol_actual != PROPIETARIO:
         return False, "Solo el propietario puede traspasar la propiedad."
+    if metodo_actual != LOCAL:
+        return False, "Para traspasar la propiedad entra con tu usuario y contraseña."
     datos = usuarios.get_usuario(nombre or "")
     if not datos or datos["nombre"].lower() == (usuario_actual or "").lower():
         return False, "Elige otra cuenta."
