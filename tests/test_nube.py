@@ -17,7 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from models import rutas, usuarios  # noqa: E402
-from services import auth, cuentas_google as G, nube, permisos as P  # noqa: E402
+from services import auth, cuentas_google as G, google_login, nube, permisos as P  # noqa: E402
 
 ANON = "clave-publica-de-prueba"
 NEGOCIO = "11111111-1111-4111-8111-111111111111"
@@ -380,6 +380,92 @@ class TestConectarEInvitar(Base):
         G.sesion = self.iniciar_google()
         with self.assertRaisesRegex(G.ErrorCuenta, "Conecta este dispositivo"):
             G.invitar("a@ejemplo.cl", P.LECTOR)
+
+
+class TestNavegador(Base):
+    """Flujo completo en el PC: navegador simulado que vuelve a 127.0.0.1 con el código."""
+
+    def entrar(self, codigo="codigo-bueno"):
+        import queue
+        import urllib.request
+        cola = queue.Queue()
+
+        def abrir(url):
+            q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))
+            self.assertEqual(q["redirect_to"], google_login.RETORNO_PC)
+            self.e["reto"] = q["code_challenge"]  # Supabase recuerda el reto del intento
+
+            def volver():
+                with urllib.request.urlopen(f"{google_login.RETORNO_PC}?code={codigo}", timeout=5) as r:
+                    cola.put(("pagina", r.read().decode()))
+            threading.Thread(target=volver, daemon=True).start()
+            return True
+
+        google_login.iniciar(lambda s: cola.put(("listo", s)), lambda m: cola.put(("error", m)),
+                             lambda f, *a: f(*a), abrir=abrir)
+        eventos = dict(cola.get(timeout=10) for _ in range(2))
+        return eventos
+
+    def tearDown(self):
+        google_login.cancelar()
+        super().tearDown()
+
+    def test_vuelta_del_navegador(self):
+        eventos = self.entrar()
+        self.assertIn("Listo", eventos["pagina"])
+        self.assertEqual(eventos["listo"].correo, "duena@ejemplo.cl")
+        self.assertFalse(google_login.esperando())
+
+    def test_dos_veces_seguidas_libera_el_puerto(self):
+        self.entrar()
+        import time
+        time.sleep(0.3)
+        self.assertEqual(self.entrar()["listo"].correo, "duena@ejemplo.cl")
+
+    def test_codigo_ajeno_no_sirve(self):
+        eventos = self.entrar(codigo="codigo-de-otro")
+        self.assertIn("error", eventos)
+
+    def test_sin_navegador(self):
+        errores = []
+        google_login.iniciar(lambda s: None, errores.append, lambda f, *a: f(*a), abrir=lambda url: False)
+        self.assertEqual(errores, ["No se pudo abrir el navegador."])
+        self.assertFalse(google_login.esperando())
+
+    def test_en_hilo_entrega_errores_como_mensaje(self):
+        import queue
+        cola = queue.Queue()
+
+        def falla():
+            raise G.ErrorCuenta("mensaje claro")
+
+        google_login.en_hilo(falla, cola.put, lambda m: cola.put(("error", m)), lambda f, *a: f(*a))
+        self.assertEqual(cola.get(timeout=5), ("error", "mensaje claro"))
+        google_login.en_hilo(lambda: 1 / 0, cola.put, lambda m: cola.put(("error", m)), lambda f, *a: f(*a))
+        self.assertEqual(cola.get(timeout=5), ("error", google_login.ERROR_INESPERADO))
+
+
+class TestPanel(Base):
+    def test_panel_segun_el_estado(self):
+        self.assertEqual(G.panel()["negocio"], None)
+        G._vincular({"negocio_id": NEGOCIO, "nombre": "Almacén"})
+        self.assertIsNone(G.panel()["correo"], "sin Google: solo se ofrece entrar")
+        self.e["rpc"].update(mis_negocios=[{"negocio_id": NEGOCIO, "nombre": "Almacén", "rol": "administrador"}],
+                             invitaciones_pendientes=[{"id": "i"}], miembros_del_negocio=[{"usuario_id": "u"}])
+        G.abrir_sesion(self.iniciar_google())
+        datos = G.panel()
+        self.assertEqual((datos["rol"], len(datos["pendientes"]), len(datos["miembros"])), ("administrador", 1, 1))
+        self.e["rpc"]["mis_negocios"] = [{"negocio_id": NEGOCIO, "nombre": "Almacén", "rol": "lector"}]
+        self.assertEqual(G.panel()["pendientes"], [], "un lector no recibe la lista")
+
+    def test_cerrar_sesion_google_no_espera_a_la_red(self):
+        G.sesion = self.iniciar_google()
+        self.detener_servidor()
+        import time
+        t = time.time()
+        G.cerrar_sesion_google()
+        self.assertIsNone(G.sesion)
+        self.assertLess(time.time() - t, 0.5)
 
 
 if __name__ == "__main__":

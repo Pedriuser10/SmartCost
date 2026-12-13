@@ -7,7 +7,13 @@ presentación: las reglas (services/auth.py), los intentos y el bloqueo siguen i
 Roles (2026-12-12): «Crear cuenta» solo aparece mientras no exista ninguna cuenta (esa
 primera es la del propietario). Quien entra con una contraseña temporal debe cambiarla
 antes de seguir.
+
+Google (2026-12-12): si la instalación tiene data/nube.json aparece «Continuar con Google».
+Las reglas de quién entra y con qué rol están en services/cuentas_google.py; aquí solo se
+muestran los pasos (dispositivo nuevo: crear negocio, elegir uno o usar un código).
 """
+from kivy.clock import Clock
+from kivy.core.window import Window
 from kivy.metrics import dp
 from kivy.uix.image import Image
 from kivy.uix.widget import Widget
@@ -22,8 +28,10 @@ from kivymd.uix.scrollview import MDScrollView
 from kivymd.uix.textfield import MDTextField, MDTextFieldHintText, MDTextFieldLeadingIcon, MDTextFieldTrailingIcon
 from kivy.utils import get_color_from_hex
 
-from services import auth
+from services import auth, cuentas_google as G, google_login, nube
 from services.analytics_service import registrar_evento
+from services.permisos import NOMBRES as P_NOMBRES
+from views import estilo as e
 from views import marca
 from views import fondo
 from views.fondo import FONDO, FondoPuntos
@@ -75,6 +83,11 @@ def _campo(icono, password=False):
                         fill_color_normal=BLANCO, fill_color_focus=BLANCO, theme_line_color="Custom",
                         line_color_normal=BORDE_CAMPO, line_color_focus=ACENTO)
     return campo, ojo
+
+
+def _en_principal(funcion, *args):
+    """Vuelve al hilo de la interfaz (la red y el navegador responden desde otros hilos)."""
+    Clock.schedule_once(lambda dt: funcion(*args), 0)
 
 
 def _con_etiqueta(texto, campo, ayuda=None):
@@ -174,6 +187,27 @@ class LoginScreen(MDScreen):
             self.btn_accion.add_widget(w)
         self.btn_accion.bind(on_release=lambda *_: self._enviar())
         form.add_widget(self.btn_accion)
+
+        # Continuar con Google (solo si esta instalación está conectada a la nube)
+        self.slot_google = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(16))
+        separador = MDBoxLayout(size_hint_y=None, height=dp(20), spacing=dp(10))
+        for w in (MDBoxLayout(size_hint_y=None, height=dp(1), md_bg_color=BORDE_CAMPO, pos_hint={"center_y": 0.5}),
+                  MDLabel(text="o", adaptive_width=True, font_style="Body", role="medium", theme_text_color="Custom",
+                          text_color=TEXTO_SUAVE, pos_hint={"center_y": 0.5}),
+                  MDBoxLayout(size_hint_y=None, height=dp(1), md_bg_color=BORDE_CAMPO, pos_hint={"center_y": 0.5})):
+            separador.add_widget(w)
+        self.txt_google = MDLabel(text="Continuar con Google", adaptive_size=True, font_style="Title",
+                                  role="medium", bold=True, theme_text_color="Custom", text_color=TEXTO,
+                                  pos_hint={"center_y": 0.5})
+        self.btn_google = MDCard(style="outlined", theme_bg_color="Custom", md_bg_color=BLANCO,
+                                 theme_line_color="Custom", line_color=BORDE_CAMPO, size_hint_y=None, height=dp(54),
+                                 radius=[dp(14)], padding=(dp(16), 0), spacing=dp(10))
+        for w in (Widget(), MDIcon(icon="google", theme_text_color="Custom", text_color=TEXTO, size_hint_x=None,
+                                   width=dp(24), pos_hint={"center_y": 0.5}), self.txt_google, Widget()):
+            self.btn_google.add_widget(w)
+        self.btn_google.bind(on_release=lambda *_: self.continuar_con_google())
+        self.bloque_google = [separador, self.btn_google]
+        form.add_widget(self.slot_google)
         raiz.add_widget(form)
 
         raiz.add_widget(Widget())  # empuja el pie hacia abajo cuando sobra espacio
@@ -231,6 +265,10 @@ class LoginScreen(MDScreen):
         self._limpiar()
         self._ocultar_passwords()
         self._mostrar_registro(auth.registro_abierto())
+        self.slot_google.clear_widgets()
+        if nube.configurada():
+            for w in self.bloque_google:
+                self.slot_google.add_widget(w)
 
     def _mostrar_registro(self, abierto):
         """Con cuentas creadas, «Crear cuenta» desaparece: las nuevas se crean en Usuarios."""
@@ -403,3 +441,113 @@ class LoginScreen(MDScreen):
         auth.cerrar_sesion()
         self.dialogo_clave.dismiss()
         self._mensaje("Debes cambiar la contraseña temporal para entrar.", ROJO)
+
+
+    # ---------- Google (etapa 1 de la nube) ----------
+
+    def continuar_con_google(self):
+        if google_login.esperando():
+            return
+        self._mensaje("Se abrió el navegador: entra con tu cuenta de Google y vuelve a SmartCost.", VERDE)
+        google_login.iniciar(self._google_listo, self._google_error, _en_principal)
+
+    def _google_listo(self, sesion):
+        self._mensaje("Revisando tu cuenta…", VERDE)
+        google_login.en_hilo(lambda: G.despues_de_google(sesion), self._resultado_google, self._google_error,
+                             _en_principal)
+
+    def _google_error(self, mensaje):
+        self._mensaje(mensaje, ROJO)
+
+    def _resultado_google(self, r):
+        if r.accion == G.ENTRAR:
+            registrar_evento("login_google")  # sin correo: dato personal
+            self._mensaje("", ROJO)
+            self.manager.current = "inicio"
+        elif r.accion == G.ELEGIR:
+            self._mensaje("", ROJO)
+            self._dialogo_nuevo(r.negocios)
+        elif r.accion == G.SIN_ACCESO:
+            self._mensaje("", ROJO)
+            self._dialogo_codigo(r.mensaje)
+        else:  # PROTEGIDO
+            G.cerrar_sesion_google()
+            self._mensaje(r.mensaje, ROJO)
+
+    def _dialogo_google(self, titulo, cuerpo, botones):
+        caja = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(12), padding=(0, dp(4)))
+        self.lbl_error_google = e.etiqueta("", "pequeno", e.ROJO)
+        for w in [*cuerpo, self.lbl_error_google]:
+            caja.add_widget(w)
+        maximo = min(dp(440), max(dp(240), Window.height * 0.6))
+        desplazable = MDScrollView(do_scroll_x=False, size_hint_y=None, height=maximo)
+        desplazable.add_widget(caja)
+        caja.bind(height=lambda *_: setattr(desplazable, "height", min(caja.height, maximo)))
+        self.dialogo_google = MDDialog(
+            MDDialogHeadlineText(text=titulo),
+            MDDialogContentContainer(desplazable),
+            MDDialogButtonContainer(*[MDButton(MDButtonText(text=t), style="text", on_release=lambda *_, f=f: f())
+                                      for t, f in botones]),
+            auto_dismiss=False,
+        )
+        self.dialogo_google.open()
+
+    def _cancelar_google(self):
+        G.cerrar_sesion_google()
+        self.dialogo_google.dismiss()
+
+    def _accion_google(self, funcion):
+        """Corre una acción de la nube desde un diálogo; al terminar, sigue como tras entrar."""
+        if getattr(self, "_ocupado_google", False):
+            return
+        self._ocupado_google = True
+        self.lbl_error_google.text = "Un momento…"
+
+        def listo(r):
+            self._ocupado_google = False
+            self.dialogo_google.dismiss()
+            self._resultado_google(r)
+
+        def fallo(mensaje):
+            self._ocupado_google = False
+            self.lbl_error_google.text = mensaje
+
+        google_login.en_hilo(funcion, listo, fallo, _en_principal)
+
+    def _campo_codigo(self):
+        self.campo_codigo = MDTextField(MDTextFieldHintText(text="Código de invitación (XXXX-XXXX-XXXX)"))
+        self.campo_codigo.bind(on_text_validate=lambda *_: self._usar_codigo())
+        return self.campo_codigo
+
+    def _usar_codigo(self):
+        codigo = self.campo_codigo.text
+        self._accion_google(lambda: G.aceptar(codigo))
+
+    def _dialogo_nuevo(self, negocios):
+        """Dispositivo recién instalado: entrar a un negocio propio, crear uno o usar un código."""
+        cuerpo = [e.etiqueta(f"Entraste como [b]{G.sesion.correo}[/b]. Este dispositivo todavía no es de ningún "
+                             "negocio.", "cuerpo", e.TEXTO, markup=True)]
+        if negocios:
+            cuerpo.append(e.etiqueta("ENTRAR A UN NEGOCIO DEL QUE ERES PARTE", "etiqueta", e.TEXTO_TENUE, negrita=True))
+            self.botones_negocio = []
+            for n in negocios:
+                b = e.boton(f"{n['nombre']} · {P_NOMBRES.get(n['rol'], n['rol'])}",
+                            lambda n=n: self._accion_google(lambda: G.elegir(n)), tipo="borde", alto=dp(38))
+                self.botones_negocio.append(b)
+                cuerpo.append(b)
+        self.campo_negocio = MDTextField(MDTextFieldHintText(text="Nombre de tu negocio"))
+        cuerpo += [e.etiqueta("CREAR MI NEGOCIO (QUEDAS COMO PROPIETARIO)", "etiqueta", e.TEXTO_TENUE, negrita=True),
+                   self.campo_negocio,
+                   e.boton("Crear negocio", self._crear_negocio, tipo="primario", alto=dp(38)),
+                   e.etiqueta("¿TE INVITARON? ESCRIBE EL CÓDIGO DEL CORREO", "etiqueta", e.TEXTO_TENUE, negrita=True),
+                   self._campo_codigo(),
+                   e.boton("Usar código", self._usar_codigo, tipo="borde", alto=dp(38))]
+        self._dialogo_google("Bienvenido a SmartCost", cuerpo, [("CANCELAR", self._cancelar_google)])
+
+    def _crear_negocio(self):
+        nombre = self.campo_negocio.text
+        self._accion_google(lambda: G.crear_negocio(nombre))
+
+    def _dialogo_codigo(self, mensaje):
+        self._dialogo_google("Código de invitación", [e.etiqueta(mensaje, "cuerpo", e.TEXTO), self._campo_codigo()],
+                             [("CANCELAR", self._cancelar_google), ("USAR CÓDIGO", self._usar_codigo)])

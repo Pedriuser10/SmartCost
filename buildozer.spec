@@ -33,7 +33,7 @@ source.exclude_dirs = tests,bin,venv,.git,.buildozer,__pycache__,herramientas
 # Do not prefix with './'
 #source.exclude_patterns = license,images/*/*.jpg
 # usuarios.json contiene las cuentas del PC; grafico_*.png son restos del gráfico antiguo
-source.exclude_patterns = data/usuarios.json,data/analytics_events.json,data/imagenes/grafico_*.png,recursos/marca/icono.png,recursos/marca/presplash.png
+source.exclude_patterns = data/usuarios.json,data/analytics_events.json,data/nube.example.json,data/imagenes/grafico_*.png,recursos/marca/icono.png,recursos/marca/presplash.png
 
 # (str) Application versioning (method 1)
 version = 1.0
@@ -108,7 +108,7 @@ android.presplash_color = #0B1F3A
 
 # (list) Permissions
 # (See https://python-for-android.readthedocs.io/en/latest/buildoptions.html for all the supported syntaxes and properties)
-android.permissions = READ_EXTERNAL_STORAGE,READ_MEDIA_IMAGES
+android.permissions = INTERNET,READ_EXTERNAL_STORAGE,READ_MEDIA_IMAGES
 
 # (list) features (adds uses-feature -tags to manifest)
 #android.features = android.hardware.usb.host
@@ -249,7 +249,7 @@ android.accept_sdk_license = True
 #android.ouya.icon.filename = %(source.dir)s/data/ouya_icon.png
 
 # (str) XML file to include as an intent filters in <activity> tag
-#android.manifest.intent_filters =
+android.manifest.intent_filters = recursos/android/filtros_intent.xml
 
 # (list) Copy these files to src/main/res/xml/ (used for example with intent-filters)
 #android.res_xml = PATH_TO_FILE,

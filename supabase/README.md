@@ -1,8 +1,9 @@
 # Supabase / PostgreSQL de SmartCost
 
 Esquema del servidor central de la arquitectura offline-first (CONTEXTO_PROYECTO.md,
-sección 8). **Todavía no está aplicado en ningún proyecto Supabase** y la app aún no se
-conecta a él.
+sección 8). **Todavía no está aplicado en ningún proyecto Supabase.** Desde la etapa 1 de
+la nube (2026-12-12) la app puede conectarse para las cuentas de Google y las invitaciones, si
+la instalación tiene `data/nube.json`; los datos del negocio aún no se sincronizan.
 
 | Archivo | Qué es |
 |---|---|
@@ -12,7 +13,9 @@ conecta a él.
 | `rollback/20261127000000_ventas_precios.down.sql` | Reversión: deja el esquema exactamente como tras la migración inicial |
 | `migrations/20261127000001_ventas_solo_admin.sql` | Solo el propietario y el administrador registran ventas |
 | `rollback/20261127000001_ventas_solo_admin.down.sql` | Reversión de la anterior |
-| `tests/database/*.test.sql` | Pruebas pgTAP (129) |
+| `migrations/20261212000000_invitaciones.sql` | Invitaciones por correo para cuentas de Google |
+| `rollback/20261212000000_invitaciones.down.sql` | Reversión de la anterior (los miembros ya aceptados se quedan) |
+| `tests/database/*.test.sql` | Pruebas pgTAP (161) |
 | `probar_en_contenedor.sh` | Aplica las migraciones, las pruebas, los DOWN y las migraciones otra vez en un Postgres desechable |
 
 ## Probar
@@ -30,6 +33,22 @@ un proyecto local de la CLI (`supabase start`) también sirve `supabase test db`
 Solo con autorización explícita del propietario del proyecto:
 `supabase link --project-ref <ref>` y luego `supabase db push`. La clave `service_role`
 nunca va en la app ni en este repositorio.
+
+## Entrar con Google (etapa 1 de la nube)
+
+Lo configura el dueño del proyecto, en este orden:
+
+1. **Google Cloud** → APIs y servicios → Credenciales → crear un ID de cliente OAuth de tipo
+   «Aplicación web». URI de redireccionamiento autorizado:
+   `https://<ref>.supabase.co/auth/v1/callback`. (No hace falta la huella de la firma del APK:
+   el inicio de sesión pasa por el navegador y Supabase.)
+2. **Supabase** → Authentication → Providers → Google: activarlo y pegar el ID y el secreto del
+   cliente. El secreto queda solo en Supabase.
+3. **Supabase** → Authentication → URL Configuration → Redirect URLs: agregar
+   `cl.uct.smartcost://login` (teléfono) y `http://127.0.0.1:53117/smartcost` (PC).
+4. Aplicar las migraciones (sección anterior).
+5. En la app: copiar `data/nube.example.json` como `data/nube.json` con la Project URL y la clave
+   pública `anon` (o «publishable»). Ese archivo no se sube a git; sí va dentro del APK.
 
 ## Inventario y costos
 

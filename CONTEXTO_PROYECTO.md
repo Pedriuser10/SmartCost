@@ -1147,6 +1147,33 @@ tests` y `python3 herramientas/prueba_app.py` a 1280 y 432 px):
      paleta. No cambia ningún cálculo ni dato.
    - En el PC, «Automático» es claro; `SMARTCOST_TEMA_SISTEMA=oscuro` simula un teléfono en modo
      oscuro para las pruebas. Pasos 10zn a 10zr de `herramientas/prueba_app.py`.
+14. Cuentas de Google e invitaciones por correo, etapa 1 de la nube (2026-12-12, pedido del autor:
+   «integrar Google para que se creen sus cuentas, y que el propietario comparta invitaciones por
+   correo»). Rama `feature/google-invitaciones`. **Ningún proyecto Supabase real está creado ni
+   conectado**: hay que crearlo y aplicar la migración con autorización del autor.
+   - Servidor: `supabase/migrations/20261212000000_invitaciones.sql`. Invitación = correo + rol +
+     código de 12 caracteres que vence en 7 días y sirve una vez; en la base queda solo su huella
+     SHA-256. Solo la acepta la cuenta de Google con ese mismo correo verificado. Mismos límites de
+     D1: el propietario invita administradores, editores y lectores; el administrador, editores y
+     lectores; nadie invita propietarios. La tabla no se lee por la API: todo va por funciones.
+   - App: entrar con Google por OAuth con PKCE en el navegador (la app nunca ve la contraseña de
+     Google; la sesión vive solo en memoria). Vuelve por `cl.uct.smartcost://login` en Android y
+     por `http://127.0.0.1:53117/smartcost` en el PC. El correo de invitación se abre en la app de
+     correo del teléfono (sin servidor de correo propio).
+   - Cada dispositivo queda **vinculado** a un negocio (`datos/negocio_nube.json`, sin tokens).
+     Vinculado: entra con Google quien sea miembro, con el rol de la nube; si no, puede escribir
+     un código. Sin vincular y sin cuentas: crear el negocio (queda propietario), entrar a uno del
+     que ya es parte o usar un código. Sin vincular pero con cuentas locales: solo el propietario,
+     entrando con su contraseña, lo conecta (Usuarios → Conectar con Google); así una cuenta de
+     Google cualquiera no se queda con los datos del dispositivo.
+   - Las cuentas locales con usuario y contraseña siguen igual (sirven sin internet). Con Google
+     no se cambia la contraseña ni se traspasa la propiedad desde la app.
+   - Los datos del negocio **no** se sincronizan todavía (etapa 2).
+   - Configuración: `data/nube.json` (no se sube a git; modelo en `data/nube.example.json`) con la
+     URL del proyecto y la clave pública `anon`. Sin ese archivo no aparece nada de Google.
+   - El APK pide ahora el permiso INTERNET y declara el filtro `recursos/android/filtros_intent.xml`.
+   - Pruebas: `tests/test_nube.py` (servidor falso local), `supabase/tests/database/invitaciones.test.sql`
+     (32) y pasos 10zs a 10zz7 de `herramientas/prueba_app.py` (Supabase falso y navegador simulado).
 **Pruebas de interfaz en este PC (2026-12-12):** con la GPU Intel, `prueba_app.py` colgó dos
 veces el controlador i915 y cerró la sesión gráfica. Correrlas siempre con renderizado por
 software, `LIBGL_ALWAYS_SOFTWARE=1` (llvmpipe; más lento, sin riesgo para la GPU), de a una.

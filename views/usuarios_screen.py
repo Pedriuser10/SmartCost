@@ -6,7 +6,16 @@ Las reglas están en services/auth.py y services/permisos.py; esta pantalla solo
 - cambiar el rol, activar o desactivar, restablecer la contraseña o quitar una cuenta, según
   lo que el rol permita (el administrador solo gestiona editores y lectores);
 - cambiar la propia contraseña y, el propietario, traspasar la propiedad.
+
+Invitaciones por correo (2026-12-12, etapa 1 de la nube): si la instalación tiene
+data/nube.json, una sección permite conectar el dispositivo con Google (solo el propietario
+con su contraseña), invitar por correo, revocar invitaciones y ver o quitar miembros. Las
+reglas están en services/cuentas_google.py y en el servidor (RLS y funciones).
 """
+from datetime import datetime
+
+from kivy.clock import Clock
+from kivy.core.clipboard import Clipboard
 from kivy.core.window import Window
 from kivy.metrics import dp
 from kivy.uix.widget import Widget
@@ -19,7 +28,7 @@ from kivymd.uix.screen import MDScreen
 from kivymd.uix.scrollview import MDScrollView
 from kivymd.uix.textfield import MDTextField, MDTextFieldHintText
 
-from services import auth, permisos as P
+from services import auth, cuentas_google as G, google_login, nube, permisos as P
 from views import estado, estilo as e
 
 ANCHO_TABLA_COMPLETA = dp(760)
@@ -33,6 +42,18 @@ def _estado(u):
     if u["debe_cambiar_clave"]:
         return "Clave temporal", "ambar"
     return "Activa", "verde"
+
+
+def _en_principal(funcion, *args):
+    Clock.schedule_once(lambda dt: funcion(*args), 0)
+
+
+def _fecha(texto):
+    """«2026-12-19T03:00:00+00:00» → «19-12-2026» (hora local)."""
+    try:
+        return datetime.fromisoformat(str(texto).replace("Z", "+00:00")).astimezone().strftime("%d-%m-%Y")
+    except ValueError:
+        return ""
 
 
 def _derecha(widget, alto=dp(26)):
@@ -79,6 +100,13 @@ class UsuariosScreen(MDScreen):
         self.lbl_mensaje = e.etiqueta("", "pequeno", e.VERDE)
         self.contenido.add_widget(self.lbl_mensaje)
 
+        # invitaciones por correo (solo si la instalación está conectada a la nube)
+        self.titulo_nube = e.etiqueta("INVITACIONES POR CORREO", "etiqueta", e.TEXTO_TENUE, negrita=True)
+        self.tarjeta_nube = e.tarjeta(padding=(dp(18), dp(14)), spacing=dp(10))
+        self.slot_nube = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(16))
+        self.contenido.add_widget(self.slot_nube)
+        self.datos_nube = None
+
         self.contenido.add_widget(e.etiqueta("CUENTAS", "etiqueta", e.TEXTO_TENUE, negrita=True))
         self.tabla = e.tarjeta(padding=0)
         self.contenido.add_widget(self.tabla)
@@ -113,6 +141,7 @@ class UsuariosScreen(MDScreen):
     def on_pre_enter(self, *args):
         self.lbl_mensaje.text = ""
         self.refrescar(forzar=False)
+        self.cargar_nube()
 
     def refrescar(self, forzar=True):
         compacta = self.width < ANCHO_TABLA_COMPLETA
@@ -123,9 +152,12 @@ class UsuariosScreen(MDScreen):
         rol = auth.rol_actual
         self.lbl_mi_cuenta.text = f"Entraste como [b]{auth.usuario_actual}[/b] · {P.NOMBRES.get(rol, '')}"
         self.acciones_cuenta.clear_widgets()
-        self.acciones_cuenta.add_widget(self.btn_clave)
-        if rol == P.PROPIETARIO:
-            self.acciones_cuenta.add_widget(self.btn_traspasar)
+        if auth.metodo_actual == auth.GOOGLE:  # la contraseña es la de Google
+            self.lbl_mi_cuenta.text += " · con Google"
+        else:
+            self.acciones_cuenta.add_widget(self.btn_clave)
+            if rol == P.PROPIETARIO:
+                self.acciones_cuenta.add_widget(self.btn_traspasar)
         self.usuarios = auth.listar_usuarios()
         self.tabla.clear_widgets()
         if not compacta:
@@ -171,9 +203,10 @@ class UsuariosScreen(MDScreen):
         caja = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(12), padding=(0, dp(4)))
         for w in cuerpo:
             caja.add_widget(w)
-        desplazable = MDScrollView(do_scroll_x=False, size_hint_y=None,
-                                   height=min(dp(520), max(dp(240), Window.height * 0.55)))
+        maximo = min(dp(520), max(dp(240), Window.height * 0.55))
+        desplazable = MDScrollView(do_scroll_x=False, size_hint_y=None, height=maximo)
         desplazable.add_widget(caja)
+        caja.bind(height=lambda *_: setattr(desplazable, "height", min(caja.height, maximo)))  # sin espacio vacío
         self.dialog = MDDialog(
             MDDialogHeadlineText(text=titulo),
             MDDialogContentContainer(desplazable),
@@ -318,3 +351,214 @@ class UsuariosScreen(MDScreen):
             return
         ok, msg = auth.transferir_propiedad(self._elegido_traspaso, self.campo_propia.text)
         self._resultado(ok, msg)
+
+
+    # ---------- invitaciones por correo (nube) ----------
+
+    def cargar_nube(self):
+        self.slot_nube.clear_widgets()
+        if not nube.configurada():
+            return
+        self.slot_nube.add_widget(self.titulo_nube)
+        self.slot_nube.add_widget(self.tarjeta_nube)
+        self._nube_texto("Cargando…")
+        self._carga_nube = carga = getattr(self, "_carga_nube", 0) + 1
+
+        def vigente(funcion):  # una respuesta lenta no pisa a una carga más nueva
+            return lambda dato: funcion(dato) if carga == self._carga_nube else None
+
+        google_login.en_hilo(G.panel, vigente(self._mostrar_nube), vigente(self._error_nube), _en_principal)
+
+    def _error_nube(self, mensaje):
+        self._nube_texto(mensaje, e.ROJO)
+        if G.sesion is not None or G.vinculo_seguro() is not None:
+            self.tarjeta_nube.add_widget(e.boton("Reintentar", self.cargar_nube, tipo="borde", alto=dp(36)))
+
+    def _nube_texto(self, texto, color=None):
+        self.tarjeta_nube.clear_widgets()
+        self.lbl_nube = e.etiqueta(texto, "cuerpo", e.TEXTO if color is None else color, markup=True)
+        self.tarjeta_nube.add_widget(self.lbl_nube)
+
+    def _mostrar_nube(self, datos):
+        self.datos_nube = datos
+        negocio, rol = datos["negocio"], datos["rol"]
+        if negocio is None:
+            if auth.metodo_actual == auth.LOCAL and auth.rol_actual == P.PROPIETARIO:
+                self._nube_texto("Conecta este dispositivo con tu cuenta de Google para invitar por correo. "
+                                 "Los datos siguen guardados en este dispositivo.")
+                self.btn_conectar = e.boton("Conectar con Google", self.conectar_con_google, tipo="primario",
+                                            alto=dp(38))
+                self.tarjeta_nube.add_widget(self.btn_conectar)
+            else:
+                self._nube_texto("Este dispositivo no está conectado a la nube. Solo el propietario, entrando con su "
+                                 "usuario y contraseña, puede conectarlo.")
+            return
+        if datos["correo"] is None:
+            self._nube_texto(f"Este dispositivo es de [b]{negocio['nombre']}[/b] en la nube. Entra con Google para "
+                             "invitar por correo.")
+            self.btn_entrar_google = e.boton("Entrar con Google", self.entrar_con_google, tipo="primario", alto=dp(38))
+            self.tarjeta_nube.add_widget(self.btn_entrar_google)
+            return
+        if rol not in G.ROLES_INVITABLES:
+            self._nube_texto(f"Tu cuenta de Google ({datos['correo']}) no es propietario ni administrador de "
+                             f"[b]{negocio['nombre']}[/b].")
+            return
+        self._nube_texto(f"[b]{negocio['nombre']}[/b] · tú: {datos['correo']} ({P.NOMBRES[rol]})")
+        self.btn_invitar = e.boton("+ Invitar por correo", self.abrir_invitar, tipo="primario", alto=dp(38))
+        self.tarjeta_nube.add_widget(self.btn_invitar)
+
+        self.tarjeta_nube.add_widget(e.etiqueta("PENDIENTES", "etiqueta", e.TEXTO_TENUE, negrita=True))
+        if not datos["pendientes"]:
+            self.tarjeta_nube.add_widget(e.etiqueta("No hay invitaciones pendientes.", "pequeno", e.TEXTO_TENUE))
+        self.filas_pendientes = {}
+        for inv in datos["pendientes"]:
+            vence = "Vencida" if inv.get("vencida") else f"Vence el {_fecha(inv.get('vence_en'))}"
+            textos = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(2))
+            textos.add_widget(e.celda(inv["correo"], negrita=True))
+            textos.add_widget(e.celda(f"{P.NOMBRES.get(inv['rol'], inv['rol'])} · {vence}", estilo="pequeno",
+                                      color=e.ROJO if inv.get("vencida") else e.TEXTO_TENUE))
+            fila = MDBoxLayout(adaptive_height=True, spacing=dp(10))
+            fila.add_widget(textos)
+            b = e.boton("Revocar", lambda inv=inv: self._confirmar_nube(
+                f"¿Revocar la invitación a {inv['correo']}? El código dejará de servir.", "REVOCAR",
+                lambda: G.revocar(inv["id"])), tipo="borde", alto=dp(34), ancho=dp(110))
+            b.pos_hint = {"center_y": 0.5}
+            fila.add_widget(b)
+            self.filas_pendientes[inv["correo"]] = fila
+            self.tarjeta_nube.add_widget(fila)
+
+        self.tarjeta_nube.add_widget(e.etiqueta("MIEMBROS EN LA NUBE", "etiqueta", e.TEXTO_TENUE, negrita=True))
+        self.filas_miembros = {}
+        for m in datos["miembros"]:
+            textos = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(2))
+            textos.add_widget(e.celda((m.get("nombre") or m["correo"]) + (" (tú)" if m.get("soy_yo") else ""),
+                                      negrita=True))
+            textos.add_widget(e.celda(f"{m['correo']} · {P.NOMBRES.get(m['rol'], m['rol'])}", estilo="pequeno",
+                                      color=e.TEXTO_TENUE))
+            fila = MDBoxLayout(adaptive_height=True, spacing=dp(10))
+            fila.add_widget(textos)
+            if rol == P.PROPIETARIO and not m.get("soy_yo") and m["rol"] != P.PROPIETARIO:
+                b = e.boton("Quitar", lambda m=m: self._confirmar_nube(
+                    f"¿Quitar a {m['correo']} del negocio? Ya no podrá entrar con Google.", "QUITAR",
+                    lambda: G.quitar(m["usuario_id"])), tipo="borde", alto=dp(34), ancho=dp(110))
+                b.pos_hint = {"center_y": 0.5}
+                fila.add_widget(b)
+            self.filas_miembros[m["correo"]] = fila
+            self.tarjeta_nube.add_widget(fila)
+
+    def _confirmar_nube(self, texto, verbo, accion):
+        def aceptar():
+            self.dialog.dismiss()
+            self._nube_texto("Un momento…")
+            google_login.en_hilo(accion, lambda _: self.cargar_nube(), self._error_nube, _en_principal)
+
+        self.aceptar_nube = aceptar
+        self._dialogo("Confirmar", [e.etiqueta(texto, "cuerpo", e.TEXTO)],
+                      [("CANCELAR", lambda: self.dialog.dismiss()), (verbo, aceptar)])
+
+    # entrar o conectar con Google
+
+    def entrar_con_google(self):
+        self._nube_texto("Se abrió el navegador: entra con tu cuenta de Google y vuelve a SmartCost.")
+        google_login.iniciar(lambda s: self._con_sesion(G.abrir_sesion, s), self._error_nube, _en_principal)
+
+    def _con_sesion(self, funcion, s):
+        try:
+            funcion(s)
+        except G.ErrorCuenta as ex:
+            return self._error_nube(str(ex))
+        self.cargar_nube()
+
+    def conectar_con_google(self):
+        self._nube_texto("Se abrió el navegador: entra con tu cuenta de Google y vuelve a SmartCost.")
+        google_login.iniciar(self._elegir_conexion, self._error_nube, _en_principal)
+
+    def _elegir_conexion(self, s):
+        self._sesion_conexion = s
+        self._nube_texto("Revisando tu cuenta…")
+        google_login.en_hilo(lambda: G.negocios_propios(s), self._dialogo_conectar, self._error_nube, _en_principal)
+
+    def _dialogo_conectar(self, propios):
+        from services import tienda_service
+        try:
+            sugerido = tienda_service.obtener_datos_tienda().get("nombre_tienda") or ""
+        except Exception:  # noqa: BLE001 - solo es una sugerencia
+            sugerido = ""
+        s = self._sesion_conexion
+        cuerpo = [e.etiqueta(f"Cuenta de Google: [b]{s.correo}[/b]. Quedarás como propietario del negocio en la nube.",
+                             "cuerpo", e.TEXTO, markup=True)]
+        for n in propios:
+            cuerpo.append(e.boton(f"Usar «{n['nombre']}»", lambda n=n: self._conectar(negocio=n), tipo="borde",
+                                  alto=dp(36)))
+        self.campo_negocio_nube = self._campo("Nombre del negocio")
+        self.campo_negocio_nube.text = sugerido
+        cuerpo += [e.etiqueta("CREAR EL NEGOCIO EN LA NUBE", "etiqueta", e.TEXTO_TENUE, negrita=True),
+                   self.campo_negocio_nube, self._error()]
+        self._dialogo("Conectar con Google", cuerpo,
+                      [("CANCELAR", self._cancelar_conexion),
+                       ("CREAR Y CONECTAR", lambda: self._conectar(nombre=self.campo_negocio_nube.text))])
+        self.cargar_nube()
+
+    def _cancelar_conexion(self):
+        self._sesion_conexion = None
+        self.dialog.dismiss()
+
+    def _conectar(self, nombre=None, negocio=None):
+        s = self._sesion_conexion
+        self.lbl_error.text = "Un momento…"
+
+        def listo(_):
+            self.dialog.dismiss()
+            self.lbl_mensaje.text = "Dispositivo conectado con Google."
+            self.cargar_nube()
+
+        google_login.en_hilo(lambda: G.conectar_dispositivo(s, nombre=nombre, negocio=negocio), listo,
+                             lambda m: setattr(self.lbl_error, "text", m), _en_principal)
+
+    # invitar
+
+    def abrir_invitar(self):
+        roles = G.ROLES_INVITABLES.get((self.datos_nube or {}).get("rol"), ())
+        if not roles:
+            return
+        self.campo_correo = self._campo("Correo de la persona (su cuenta de Google)")
+        selector, self._rol_elegido = self._selector_rol(roles, P.LECTOR)
+        ayuda = e.etiqueta("Recibirá un código que solo sirve con ese correo y vence en 7 días.", "pequeno", e.TEXTO)
+        self._dialogo("Invitar por correo",
+                      [self.campo_correo, e.etiqueta("Rol", "pequeno", e.TEXTO_TENUE), selector, ayuda, self._error()],
+                      [("CANCELAR", lambda: self.dialog.dismiss()), ("INVITAR", self._invitar)])
+
+    def _invitar(self):
+        correo, rol = self.campo_correo.text, self._rol_elegido()
+        self.lbl_error.text = "Un momento…"
+
+        def listo(inv):
+            self.dialog.dismiss()
+            self._mostrar_invitacion(inv)
+            self.cargar_nube()
+
+        google_login.en_hilo(lambda: G.invitar(correo, rol), listo, lambda m: setattr(self.lbl_error, "text", m),
+                             _en_principal)
+
+    def _mostrar_invitacion(self, inv):
+        """El código se ve solo esta vez (en la nube queda su huella): se envía o se copia ahora."""
+        self.invitacion = inv
+        quien = (G.sesion.nombre or G.sesion.correo) if G.sesion else "El propietario"
+        self.enlace_correo = G.correo_invitacion(inv, quien)
+        self.lbl_codigo = e.etiqueta(inv["codigo"], "titulo", e.TEXTO, negrita=True)
+        cuerpo = [e.etiqueta(f"Invitación para [b]{inv['correo']}[/b] como {P.NOMBRES.get(inv['rol'], inv['rol'])}. "
+                             "Este es el código; no se volverá a mostrar:", "cuerpo", e.TEXTO, markup=True),
+                  self.lbl_codigo,
+                  e.boton("Enviar por correo", self._enviar_correo, tipo="primario", alto=dp(38)),
+                  e.boton("Copiar el código", lambda: self._copiar(inv["codigo"]), tipo="borde", alto=dp(38)),
+                  self._error()]
+        self.lbl_error.text_color = e.TEXTO_TENUE
+        self._dialogo("Invitación creada", cuerpo, [("LISTO", lambda: self.dialog.dismiss())])
+
+    def _enviar_correo(self):
+        if not google_login.abrir_enlace(self.enlace_correo):
+            self.lbl_error.text = "No hay una app de correo para abrir: copia el código y envíalo por otro medio."
+
+    def _copiar(self, codigo):
+        Clipboard.copy(codigo)
+        self.lbl_error.text = "Código copiado."

@@ -42,6 +42,73 @@ CLAVE = "Prueba#2026x"
 DATOS = tempfile.mkdtemp(prefix="smartcost_prueba_")
 resultados = []
 
+# ---------- nube falsa (Google e invitaciones, 2026-12-12) ----------
+# Un Supabase falso en 127.0.0.1 (el mismo de tests/test_nube.py) y un navegador simulado:
+# la prueba nunca sale a internet ni abre un navegador de verdad.
+import json  # noqa: E402
+import threading  # noqa: E402
+import urllib.parse  # noqa: E402
+import urllib.request  # noqa: E402
+from http.server import ThreadingHTTPServer  # noqa: E402
+
+from tests.test_nube import ANON, Falso, sesion_json  # noqa: E402
+
+NUBE = {"quien": "duena@ejemplo.cl", "nombre": None, "roles": {}, "pendientes": [], "correos": []}
+NEGOCIO_NUBE = "11111111-1111-4111-8111-111111111111"
+
+
+def _mis_negocios(c):
+    rol = NUBE["roles"].get(NUBE["quien"])
+    return 200, ([{"negocio_id": NEGOCIO_NUBE, "nombre": NUBE["nombre"], "rol": rol}] if rol else [])
+
+
+def _crear_negocio(c):
+    NUBE["nombre"], NUBE["roles"][NUBE["quien"]] = c["p_nombre"], "propietario"
+    return 200, NEGOCIO_NUBE
+
+
+def _invitar(c):
+    inv = {"id": f"inv-{len(NUBE['pendientes']) + 1}", "codigo": "ABCD-1234-EF56", "correo": c["p_correo"],
+           "rol": c["p_rol"], "vence_en": "2026-12-19T12:00:00+00:00", "vencida": False}
+    NUBE["pendientes"].append(inv)
+    return 200, [inv]
+
+
+def _revocar(c):
+    NUBE["pendientes"] = [i for i in NUBE["pendientes"] if i["id"] != c["p_id"]]
+    return 204, None
+
+
+def _miembros(c):
+    return 200, [{"usuario_id": f"uid-{n}", "correo": correo, "nombre": "", "rol": rol, "soy_yo": correo == NUBE["quien"]}
+                 for n, (correo, rol) in enumerate(sorted(NUBE["roles"].items()))]
+
+
+SERVIDOR_NUBE = ThreadingHTTPServer(("127.0.0.1", 0), Falso)
+SERVIDOR_NUBE.estado = {"peticiones": [], "llamadas": [], "refrescos": 0, "sesion": sesion_json(), "reto": "",
+                        "rpc": {"mis_negocios": _mis_negocios, "crear_negocio": _crear_negocio, "invitar": _invitar,
+                                "invitaciones_pendientes": lambda c: (200, NUBE["pendientes"]),
+                                "revocar_invitacion": _revocar, "miembros_del_negocio": _miembros}}
+threading.Thread(target=SERVIDOR_NUBE.serve_forever, daemon=True).start()
+with open(os.path.join(DATOS, "nube.json"), "w", encoding="utf-8") as _f:
+    json.dump({"url": f"http://127.0.0.1:{SERVIDOR_NUBE.server_port}", "anon_key": ANON}, _f)
+os.environ["SMARTCOST_NUBE_CONFIG"] = os.path.join(DATOS, "nube.json")
+
+
+def navegador_simulado(url):
+    """En lugar del navegador: Supabase y Google responden al instante con la cuenta NUBE["quien"]."""
+    if url.startswith("mailto:"):
+        NUBE["correos"].append(url)
+        return True
+    q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))
+    SERVIDOR_NUBE.estado["reto"] = q["code_challenge"]
+    SERVIDOR_NUBE.estado["sesion"] = sesion_json(NUBE["quien"])
+
+    def volver():
+        urllib.request.urlopen(q["redirect_to"] + "?code=codigo-bueno", timeout=5).close()
+    threading.Thread(target=volver, daemon=True).start()
+    return True
+
 
 def verificar(descripcion, condicion, detalle=""):
     resultados.append((bool(condicion), descripcion, detalle))
@@ -62,6 +129,8 @@ class PruebaApp(main.SmartCostApp):
         return raiz
 
     def on_start(self):
+        from services import google_login
+        google_login.abrir_enlace = navegador_simulado
         self.pasos = [getattr(self, n) for n in sorted(dir(self)) if n.startswith("paso_")]
         Clock.schedule_once(lambda dt: self._correr(0), 1.5)
 
@@ -92,6 +161,7 @@ class PruebaApp(main.SmartCostApp):
     def paso_01_login(self):
         login = self._pantalla("login")
         verificar("arranca en el inicio de sesión", self.root.current == "login")
+        verificar("con la nube configurada aparece «Continuar con Google»", login.btn_google.parent is not None)
         login._ir_a(True)
         login.usuario_field.text, login.password_field.text, login.confirmar_field.text = "chef_prueba", CLAVE, CLAVE
         login._enviar()
@@ -779,6 +849,125 @@ class PruebaApp(main.SmartCostApp):
         verificar("«Automático» sigue el modo del sistema", estilo.OSCURO == tema.sistema_oscuro() == self._modo_inicial
                   and tema.preferencia() == tema.AUTOMATICO, f"{estilo.OSCURO} / {tema.sistema_oscuro()}")
         verificar("sin cambios en el sistema, no se redibuja", not self.revisar_tema())
+
+    # ---------- Google e invitaciones por correo (2026-12-12) ----------
+
+    def paso_10zs_usuarios_nube(self):
+        self.root.ir_a("usuarios")
+
+    def paso_10zt_conectar_con_google(self):
+        usuarios = self._pantalla("usuarios")
+        verificar("sin conectar, el propietario local ve «Conectar con Google»",
+                  getattr(usuarios, "btn_conectar", None) is not None and usuarios.btn_conectar.parent is not None,
+                  usuarios.lbl_nube.text)
+        usuarios.btn_conectar.dispatch("on_release")
+
+    def paso_10zu_crear_negocio_nube(self):
+        usuarios = self._pantalla("usuarios")
+        verificar("tras Google se ofrece crear el negocio con el nombre del local",
+                  usuarios.campo_negocio_nube.text != "", usuarios.campo_negocio_nube.text)
+        usuarios.campo_negocio_nube.text = "Picada de prueba"
+        self._foto("26_conectar_google")
+
+    def paso_10zv1_crear_y_conectar(self):
+        usuarios = self._pantalla("usuarios")
+        usuarios._conectar(nombre=usuarios.campo_negocio_nube.text)
+
+    def paso_10zv2_conectado(self):
+        from services import auth, cuentas_google as G
+        usuarios = self._pantalla("usuarios")
+        verificar("el dispositivo queda conectado al negocio", G.vinculo() == {"negocio_id": NEGOCIO_NUBE,
+                                                                              "nombre": "Picada de prueba"})
+        verificar("sigue la sesión local del propietario", auth.usuario_actual == "chef_prueba"
+                  and auth.metodo_actual == auth.LOCAL)
+        verificar("el panel muestra el negocio y el botón de invitar", "Picada de prueba" in usuarios.lbl_nube.text
+                  and usuarios.btn_invitar.parent is not None, usuarios.lbl_nube.text)
+        usuarios.abrir_invitar()
+        usuarios.campo_correo.text = "Nueva@Ejemplo.cl"
+        usuarios.botones_rol["editor"].dispatch("on_release")
+        usuarios._invitar()
+
+    def paso_10zw_codigo_de_invitacion(self):
+        usuarios = self._pantalla("usuarios")
+        verificar("la invitación muestra el código", usuarios.lbl_codigo.text == "ABCD-1234-EF56")
+        verificar("se pidió con el correo en minúsculas y el rol elegido",
+                  [c for f, c in SERVIDOR_NUBE.estado["llamadas"] if f == "invitar"]
+                  == [{"p_negocio": NEGOCIO_NUBE, "p_correo": "nueva@ejemplo.cl", "p_rol": "editor"}],
+                  str(SERVIDOR_NUBE.estado["llamadas"]))
+        usuarios._enviar_correo()
+        verificar("«Enviar por correo» abre la app de correo con el código",
+                  NUBE["correos"] and NUBE["correos"][-1].startswith("mailto:nueva@ejemplo.cl?")
+                  and "ABCD-1234-EF56" in urllib.parse.unquote(NUBE["correos"][-1]))
+        self._foto("27_invitacion_creada")
+
+    def paso_10zx_pendientes(self):
+        usuarios = self._pantalla("usuarios")
+        usuarios.dialog.dismiss()
+        verificar("la invitación aparece como pendiente", "nueva@ejemplo.cl" in usuarios.filas_pendientes)
+        verificar("el propietario aparece como miembro", "duena@ejemplo.cl" in usuarios.filas_miembros)
+        self._foto("28_usuarios_invitaciones")
+
+    def paso_10zy_revocar(self):
+        usuarios = self._pantalla("usuarios")
+        usuarios.filas_pendientes["nueva@ejemplo.cl"].children[0].dispatch("on_release")
+        Clock.schedule_once(lambda dt: usuarios.aceptar_nube(), 0.3)
+
+    def paso_10zz1_revocada(self):
+        usuarios = self._pantalla("usuarios")
+        verificar("al revocar, la invitación deja de estar pendiente", not NUBE["pendientes"]
+                  and not usuarios.filas_pendientes, str(NUBE["pendientes"]))
+        # alguien invitado entra con Google en este mismo dispositivo (ya conectado)
+        NUBE["roles"]["editor@ejemplo.cl"] = "editor"
+        self.root.ir_a("inicio")
+        self._pantalla("inicio")._cerrar_sesion()
+
+    def paso_10zz2_entrar_con_google(self):
+        NUBE["quien"] = "editor@ejemplo.cl"
+        self._pantalla("login").continuar_con_google()
+
+    def paso_10zz3_dentro_con_rol_de_la_nube(self):
+        from services import auth, permisos
+        verificar("un miembro entra con Google y el rol de la nube", self.root.current == "inicio"
+                  and auth.usuario_actual == "editor@ejemplo.cl" and auth.rol_actual == permisos.EDITOR
+                  and auth.metodo_actual == auth.GOOGLE, f"{self.root.current} {auth.usuario_actual} {auth.rol_actual}")
+        verificar("con Google, el editor tampoco ve Usuarios", "usuarios" not in self._visibles(),
+                  str(self._visibles()))
+        self.root.ir_a("usuarios")
+        verificar("ni puede abrir Usuarios", self.root.current != "usuarios", self.root.current)
+        self._pantalla("inicio")._cerrar_sesion()
+
+    def paso_10zz4_ajeno_no_entra(self):
+        from services import cuentas_google as G
+        verificar("al cerrar sesión se olvida la sesión de Google", G.sesion is None)
+        NUBE["quien"] = "ajena@ejemplo.cl"
+        self._pantalla("login").continuar_con_google()
+
+    def paso_10zz5_pide_codigo(self):
+        from services import auth
+        login = self._pantalla("login")
+        verificar("una cuenta que no es del negocio no entra y se le pide un código", auth.usuario_actual is None
+                  and self.root.current == "login" and login.campo_codigo.parent is not None)
+        self._foto("29_google_codigo")
+        Clock.schedule_once(lambda dt: login.dialogo_google.dismiss(), 0.7)  # después de la foto
+
+    def paso_10zz6_dispositivo_nuevo(self):
+        from services import cuentas_google as G
+        login = self._pantalla("login")
+        G.sesion = G.nube._sesion(sesion_json("nueva@ejemplo.cl"))
+        login._dialogo_nuevo([{"negocio_id": NEGOCIO_NUBE, "nombre": "Picada de prueba", "rol": "lector"}])
+        verificar("en un dispositivo nuevo se ofrece entrar, crear el negocio o usar un código",
+                  len(login.botones_negocio) == 1 and login.campo_negocio.parent is not None
+                  and login.campo_codigo.parent is not None)
+
+    def paso_10zz7_volver_a_entrar(self):
+        login = self._pantalla("login")
+        login._cancelar_google()
+        login.usuario_field.text, login.password_field.text = "chef_prueba", CLAVE
+        login._enviar()
+
+    def _visibles(self):
+        barra = self.root.barra
+        return [k for k, i in barra.items.items() if i.parent is not None]
 
     def paso_11_cerrar_sesion(self):
         self.root.ir_a("inicio")

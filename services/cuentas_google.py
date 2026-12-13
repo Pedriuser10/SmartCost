@@ -17,6 +17,7 @@ Reglas (decisión del autor; ver CONTEXTO_PROYECTO.md, punto 14):
 import json
 import logging
 import os
+import threading
 import urllib.parse
 from dataclasses import dataclass
 
@@ -66,6 +67,14 @@ def vinculo():
     if not isinstance(datos, dict) or not datos.get("negocio_id"):
         raise ErrorCuenta("El archivo que une este dispositivo con la nube está dañado; no se modifica.")
     return {"negocio_id": str(datos["negocio_id"]), "nombre": str(datos.get("nombre") or "")}
+
+
+def vinculo_seguro():
+    """Como vinculo(), pero None si el archivo está dañado (para decidir qué mostrar)."""
+    try:
+        return vinculo()
+    except ErrorCuenta:
+        return None
 
 
 def _vincular(negocio):
@@ -204,6 +213,35 @@ def _negocio_gestionable():
     return v, rol
 
 
+def abrir_sesion(s):
+    """Quien ya entró (p. ej. con contraseña) se identifica con Google para gestionar invitaciones.
+    No cambia la sesión de la app: el rol en la nube lo vuelve a pedir cada acción."""
+    global sesion
+    if not s.verificado or not s.correo:
+        raise ErrorCuenta("Tu cuenta de Google no tiene un correo verificado.")
+    sesion = s
+
+
+def panel():
+    """Todo lo que muestra la sección de la nube en Usuarios. Sin vínculo o sin sesión devuelve
+    solo eso (la pantalla ofrece conectar o entrar)."""
+    v = vinculo()
+    datos = {"negocio": v, "correo": sesion.correo if sesion else None, "rol": None,
+             "pendientes": [], "miembros": []}
+    if v is None or sesion is None:
+        return datos
+    datos["rol"] = next((n["rol"] for n in mis_negocios() if n["negocio_id"] == v["negocio_id"]), None)
+    if datos["rol"] in ROLES_INVITABLES:
+        datos["pendientes"] = nube.rpc(sesion, "invitaciones_pendientes", p_negocio=v["negocio_id"]) or []
+        datos["miembros"] = nube.rpc(sesion, "miembros_del_negocio", p_negocio=v["negocio_id"]) or []
+    return datos
+
+
+def negocios_propios(s):
+    """Negocios donde la cuenta de Google es propietaria (para conectar un dispositivo)."""
+    return [n for n in mis_negocios(s) if n["rol"] == permisos.PROPIETARIO]
+
+
 def invitar(correo, rol):
     v, mi_rol = _negocio_gestionable()
     correo = str(correo or "").strip().lower()
@@ -255,6 +293,8 @@ def correo_invitacion(invitacion, quien):
 
 
 def cerrar_sesion_google():
+    """Olvida la sesión al instante; el aviso al servidor va en otro hilo (sin internet no espera)."""
     global sesion
-    nube.salir(sesion)
-    sesion = None
+    anterior, sesion = sesion, None
+    if anterior is not None:
+        threading.Thread(target=nube.salir, args=(anterior,), daemon=True).start()

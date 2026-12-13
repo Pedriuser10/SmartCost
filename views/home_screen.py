@@ -420,6 +420,9 @@ class HomeScreen(MDScreen):
             self.manager.get_screen("compras").abrir_dialogo()
 
     def _cerrar_sesion(self):
+        from services import cuentas_google, google_login
         self._todas = False
+        google_login.cancelar()
+        cuentas_google.cerrar_sesion_google()
         auth.cerrar_sesion()
         self.manager.current = "login"

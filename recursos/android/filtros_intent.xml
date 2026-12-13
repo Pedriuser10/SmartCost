@@ -1,0 +1,8 @@
+<!-- Vuelta del inicio de sesión con Google (services/google_login.py): el navegador abre
+     cl.uct.smartcost://login?code=... y Android se lo entrega a SmartCost. -->
+<intent-filter>
+    <action android:name="android.intent.action.VIEW" />
+    <category android:name="android.intent.category.DEFAULT" />
+    <category android:name="android.intent.category.BROWSABLE" />
+    <data android:scheme="cl.uct.smartcost" android:host="login" />
+</intent-filter>
