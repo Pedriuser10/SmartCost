@@ -31,8 +31,18 @@ un proyecto local de la CLI (`supabase start`) también sirve `supabase test db`
 ## Aplicar en un proyecto Supabase
 
 Solo con autorización explícita del propietario del proyecto:
-`supabase link --project-ref <ref>` y luego `supabase db push`. La clave `service_role`
-nunca va en la app ni en este repositorio.
+`supabase link --project-ref <ref>` y luego `supabase/migrar_nube.sh` (muestra qué se
+aplicaría) y `supabase/migrar_nube.sh --aplicar`. La clave `service_role` nunca va en la app ni
+en este repositorio.
+
+**Siempre con `--remote`.** El CLI v3 apunta por defecto a la pila *local*; en este equipo puede
+estar corriendo la de otro proyecto. Por eso `config.toml` usa puertos propios (54420–54424):
+un comando sin `--remote` no encuentra base y falla sin tocar nada. No correr
+`supabase migration repair` ni `db pull` sin revisar a qué base apuntan.
+
+Estado (2026-12-13): las 4 migraciones están aplicadas en el proyecto de la nube; 11 tablas con
+RLS, `anon` sin permisos sobre las tablas y `supabase db lint` sin errores. Aún no hay datos
+ni la app está conectada (etapas 2 y 3).
 
 ## Entrar con Google (etapa 1 de la nube)
 

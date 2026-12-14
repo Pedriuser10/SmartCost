@@ -43,3 +43,5 @@ DOCUMENTACION/HISTORIAL_CLAUDE_CODE.md
 
 # Conexión con Supabase de cada instalación (ver data/nube.example.json)
 data/nube.json
+# Archivos que crea «supabase link» en cada equipo (no se suben)
+supabase/.temp/

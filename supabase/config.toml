@@ -1,0 +1,24 @@
+# Configuración del CLI de Supabase para SmartCost.
+#
+# Este repositorio NO usa la pila local de Supabase («supabase start»): las pruebas de la base
+# corren en un contenedor desechable (supabase/probar_en_contenedor.sh) y las migraciones van al
+# proyecto en la nube con «--remote» (ver supabase/migrar_nube.sh).
+#
+# Los puertos son distintos a los de por defecto (54321/54322) para que un comando sin --remote
+# NUNCA llegue por error a la pila local de otro proyecto que esté corriendo en este equipo:
+# simplemente no encuentra base y falla sin tocar nada.
+project_id = "smartcost"
+
+[api]
+port = 54421
+
+[db]
+port = 54422
+shadow_port = 54420
+major_version = 17
+
+[studio]
+port = 54423
+
+[local_smtp]
+port = 54424
