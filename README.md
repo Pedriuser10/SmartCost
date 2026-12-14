@@ -1,7 +1,7 @@
 # SmartCost
 
-App para calcular el costo real de los platos y controlar la rentabilidad del menú en
-pequeños negocios gastronómicos. Hecha en Python con Kivy/KivyMD; funciona en el PC
+App para calcular el costo real de lo que se vende y controlar la rentabilidad, el stock y
+las ventas de pequeños negocios: restaurantes, cafeterías, minimarkets y almacenes. Hecha en Python con Kivy/KivyMD; funciona en el PC
 (Linux) y en Android.
 
 Proyecto desarrollado para la asignatura **Desarrollo Móvil (TINF1119V)**,
@@ -13,61 +13,68 @@ Evaluación Integrada RA1. Desarrollado en Chile.
 
 ## Funcionalidades
 
+Para pequeños negocios: restaurantes, cafeterías, minimarkets y almacenes que venden
+**productos de reventa** y **preparados**.
+
 | Módulo | Qué hace |
 |---|---|
-| **Login y registro** | Cuentas locales con contraseña segura (PBKDF2-HMAC-SHA256, sal por usuario, bloqueo temporal tras 5 intentos fallidos) |
-| **Mis Recetas** | Alta, edición y borrado (con confirmación) de insumos y platos, foto del plato y los insumos de cada receta |
-| **Calcular Costos** | Desglose de un plato: subtotal por insumo, costo real total y margen |
-| **Menú** | Carta visual con las fotos de los platos |
-| **Ingeniería de Menú** | Ranking de platos por margen, gráfico de barras y semáforo verde/amarillo/rojo |
-| **Mis Plantillas** | Recetas típicas precargadas, generador de combinaciones (proteína + guarnición + salsa) e importación desde CSV |
-| **Configuración / Acerca de** | Pantallas de relleno, pendientes de desarrollo |
+| **Login y usuarios** | Cuentas locales con contraseña segura (PBKDF2-HMAC-SHA256, sal por usuario, bloqueo tras 5 intentos). Roles propietario, administrador, editor y lector, y panel de Usuarios |
+| **Inicio** | Indicadores (margen, lo más rentable, stock, ingredientes, pérdidas del mes), alertas y accesos rápidos |
+| **Productos** | Productos de reventa con costo, precio con IVA, stock, mínimo, foto y código de barras |
+| **Inventario y compras** | Compras de productos: suman stock y actualizan el costo de reposición y el promedio. Se anulan, no se editan |
+| **Ventas** | Boletas con productos y preparados: IVA 19 %, medio de pago, descuento y vuelto. Se anulan y devuelven el stock |
+| **Recetas y preparados** | Ingredientes y preparados con su receta, foto y escandallo (costo con merma) |
+| **Unidades** | Confirmación, caso por caso, de la unidad de cada ingrediente (D4/D6) |
+| **Mermas y pérdidas** | Vencidos, rotos, devueltos, consumo interno y faltantes, con su costo del día |
+| **Vitrina** | Carta visual con fotos de preparados y productos |
+| **Rentabilidad** | Ranking por margen de productos y preparados, gráfico y sugerencias |
+| **Plantillas** | Recetas típicas, generador de combinaciones e importación desde CSV |
+| **Ajustes** | Datos bancarios para cobrar por transferencia |
 
 Otros detalles:
 
-- **Fotos:** en Android se eligen desde la galería del sistema (no requiere permisos);
-  se enderezan según la orientación de la cámara (EXIF) y se reducen a 1600 px.
+- **Modo claro, oscuro o automático** (sigue al sistema), en la barra lateral → Apariencia.
+- **Entrar con Google e invitaciones por correo:** construido, pero apagado hasta configurar
+  Supabase (ver `supabase/README.md`, sección «Entrar con Google»).
+- **Fotos:** en Android se eligen desde la galería del sistema (no requiere permisos), se
+  enderezan según la cámara (EXIF) y se reducen a 1600 px.
 - **Botón Atrás de Android:** cierra el diálogo abierto o vuelve al inicio.
-- **Datos persistentes:** las cuentas, recetas y fotos se guardan fuera de la carpeta de la
-  app, así que se conservan al actualizarla (ver [Dónde se guardan los datos](#dónde-se-guardan-los-datos)).
+- **Datos persistentes:** se guardan fuera de la carpeta de la app, así que se conservan al
+  actualizarla (ver [Dónde se guardan los datos](#dónde-se-guardan-los-datos)).
 
 ## Tecnologías
 
 - Python 3, [Kivy](https://kivy.org) 2.3.1 y [KivyMD](https://github.com/kivymd/KivyMD) 2.0.0
 - `materialyoucolor` 3.0.4, `asynckivy` 0.6.4, `asyncgui` 0.6.3 (dependencias de KivyMD)
 - Pillow (procesamiento de fotos)
-- Datos en archivos JSON (sin base de datos externa)
+- Datos en archivos JSON en el dispositivo. La base SQLite local (`models/db.py`) y la nube
+  (Supabase/PostgreSQL, `supabase/`) están en construcción y la app aún no las usa (ver
+  CONTEXTO_PROYECTO.md, sección 8.16)
 - Android: [Buildozer](https://github.com/kivy/buildozer) 1.6.0 y python-for-android, API 33, arquitectura arm64-v8a
 
 ## Estructura del proyecto
 
 ```
 SmartCost/
-├── main.py                      # punto de entrada: tema, migración de datos, pantallas y botón Atrás
-├── buildozer.spec               # configuración para compilar el APK
-├── requirements.txt             # dependencias para ejecutar en el PC
-├── models/                      # datos, sin interfaz
-│   ├── rutas.py                 # dónde viven los datos, migración inicial y guardado atómico
-│   ├── storage.py               # insumos, platos y recetas (data/app.json)
-│   ├── usuarios.py              # cuentas (usuarios.json)
-│   └── fotos.py                 # guardado de fotos: EXIF, reducción, nombres sin colisiones
-├── services/                    # lógica de negocio pura
-│   ├── auth.py                  # registro, login, política de contraseñas, bloqueo
-│   ├── calculo_costos.py        # costo real, margen y clasificación
-│   ├── plantillas.py            # recetas típicas precargadas
-│   └── combinaciones.py         # ingredientes base del generador de combinaciones
-├── views/                       # una clase por pantalla (KivyMD 2.0)
-│   ├── login_screen.py, home_screen.py, recetas_screen.py, cost_calculator_screen.py,
-│   │   menu_visual_screen.py, ingenieria_menu_screen.py, plantillas_screen.py, module_screen.py
-│   ├── selector_fotos_android.py  # galería nativa de Android (pyjnius)
-│   ├── marca.py                 # paleta y recursos de la identidad visual
-│   └── utils.py                 # ayudas de interfaz compartidas
-├── widgets/module_card.py       # tarjeta de la pantalla de inicio
-├── data/                        # datos de ejemplo que se copian en el primer arranque
-│   ├── app.json                 # insumos y platos de ejemplo
-│   └── imagenes/                # fotos de ejemplo de los platos
-├── recursos/marca/              # fondo del login, símbolo, bandera (generados)
-└── herramientas/generar_marca.py  # regenera recursos/marca (no se incluye en el APK)
+├── main.py                 # punto de entrada: tema, migración de datos, pantallas y botón Atrás
+├── buildozer.spec          # configuración para compilar el APK
+├── requirements.txt        # dependencias para ejecutar en el PC
+├── models/                 # datos, sin interfaz: un archivo JSON por módulo (escritura atómica)
+│   ├── rutas.py            # dónde viven los datos, migración inicial y guardado atómico
+│   ├── storage.py          # ingredientes, preparados y recetas (app.json)
+│   ├── productos.py, compras.py, ventas.py, mermas.py, confirmaciones.py, usuarios.py
+│   ├── fotos.py, miniaturas.py
+│   └── db.py               # base SQLite local (en construcción, sin conectar)
+├── services/               # lógica de negocio pura, sin Kivy
+│   ├── escandallo.py, calculo_costos.py, rentabilidad.py, impuestos.py, inicio.py
+│   ├── inventario_productos.py, ventas.py, perdidas.py, permisos.py, auth.py
+│   └── nube.py, cuentas_google.py, google_login.py   # Supabase (apagado sin configuración)
+├── views/                  # una clase por pantalla (KivyMD 2.0); estilo.py y tema.py
+├── data/                   # datos de ejemplo que se copian en el primer arranque
+├── supabase/               # esquema PostgreSQL, reversas, pruebas pgTAP y scripts
+├── tests/                  # pruebas unitarias (unittest)
+├── herramientas/           # prueba_app.py (recorrido de la interfaz), informe_costos.py, generar_marca.py
+└── recursos/               # marca y configuración de Android
 ```
 
 ## Ejecutar en el PC
@@ -123,7 +130,8 @@ contraseñas de las cuentas locales.
 
 ```
 costo_real = Σ(cantidad_insumo × precio_unitario × (1 + merma)) + mano_de_obra
-margen %   = ((precio_venta - costo_real) / precio_venta) × 100
+neto       = precio_venta / 1,19          (los precios de venta incluyen IVA)
+margen %   = ((neto - costo_real) / neto) × 100
 ```
 
 La cantidad de cada insumo va en la misma unidad en que está su precio.
@@ -156,34 +164,38 @@ en Latin-1. Si una fila es inválida, indica el número de fila y no importa nad
 
 ## Pruebas
 
-El repositorio todavía **no incluye pruebas automatizadas**. Durante el desarrollo de
-estos avances se usaron, fuera del repositorio:
+```bash
+# Pruebas unitarias (no abren la interfaz)
+python3 -m unittest discover -s tests
 
-- pruebas de la migración y la persistencia de datos (migración inicial, segundo arranque
-  sin sobrescribir, JSON corruptos, errores de permisos y guardado atómico);
-- un recorrido automatizado de la interfaz en el PC que emula la pantalla de un teléfono
-  (384 dp), con datos aislados;
-- pruebas manuales en un teléfono Android 16 (arm64): arranque, inicio de sesión,
-  conservación de datos al actualizar, guardar un plato y elegir una foto de la galería.
+# Recorrido automático de la interfaz con datos aislados (abre una ventana).
+# Con LIBGL_ALWAYS_SOFTWARE=1 dibuja por software: con algunas GPU Intel evita cuelgues.
+LIBGL_ALWAYS_SOFTWARE=1 python3 herramientas/prueba_app.py --ancho 432 --alto 900
+
+# Base de datos: aplica las migraciones en un Postgres desechable (Docker), corre las
+# pruebas pgTAP, aplica las reversas y vuelve a aplicar. No toca ningún proyecto real.
+bash supabase/probar_en_contenedor.sh
+```
+
+Además se prueba a mano en un teléfono Android 16 (arm64).
 
 ## Limitaciones conocidas
 
 - **Importar CSV en Android:** desde Android 13 no se puede leer un CSV de Descargas sin el
   selector de documentos del sistema; por ahora la importación funciona en el PC.
-- **Configuración y Acerca de** son pantallas de relleno.
-- **Ingeniería de Menú** solo considera el margen; no hay datos de ventas para medir la
-  popularidad.
+- **Sin sincronización todavía:** cada teléfono tiene sus propios datos. La sincronización
+  con Supabase está en construcción (CONTEXTO_PROYECTO.md, 8.16).
+- La tasa de IVA es fija (19 %).
 - Usar una plantilla o importar el mismo CSV dos veces crea platos duplicados.
-- Los montos se muestran con formato `$2,656` (coma de miles) en vez de `$2.656`.
 - Al iniciar sesión la pantalla se detiene uno o dos segundos (cálculo del hash de la
   contraseña en el hilo de la interfaz).
 - No hay inicio de sesión con huella digital.
-- Si los insumos tienen la cantidad dentro de la unidad (p. ej. precio por «8kg» y cantidad
-  1), el costo calculado no es el esperado: conviene registrar el precio por unidad simple.
+- Los ingredientes con la unidad sin confirmar (p. ej. precio por «8kg» y cantidad 1) dan un
+  costo «aproximado»: hay que confirmarla en Unidades.
 
 ## Mejoras futuras
 
 - Editar la cantidad de un insumo ya asociado a un plato (hoy solo se puede quitar y volver a agregar)
 - Reportes por período y costos fijos prorrateados
 - Exportar el dashboard a PDF o Excel
-- Desarrollar los módulos de Configuración y Acerca de
+- Sincronizar entre dispositivos con Supabase (en construcción)
