@@ -15,7 +15,7 @@ la instalación tiene `data/nube.json`; los datos del negocio aún no se sincron
 | `rollback/20261127000001_ventas_solo_admin.down.sql` | Reversión de la anterior |
 | `migrations/20261212000000_invitaciones.sql` | Invitaciones por correo para cuentas de Google |
 | `rollback/20261212000000_invitaciones.down.sql` | Reversión de la anterior (los miembros ya aceptados se quedan) |
-| `tests/database/*.test.sql` | Pruebas pgTAP (161) |
+| `tests/database/*.test.sql` | Pruebas pgTAP (247) |
 | `probar_en_contenedor.sh` | Aplica las migraciones, las pruebas, los DOWN y las migraciones otra vez en un Postgres desechable |
 
 ## Probar
@@ -40,7 +40,7 @@ estar corriendo la de otro proyecto. Por eso `config.toml` usa puertos propios (
 un comando sin `--remote` no encuentra base y falla sin tocar nada. No correr
 `supabase migration repair` ni `db pull` sin revisar a qué base apuntan.
 
-Estado (2026-12-13): las 4 migraciones están aplicadas en el proyecto de la nube; 11 tablas con
+Estado (2026-12-13): las 5 migraciones están aplicadas en el proyecto de la nube; 18 tablas con
 RLS, `anon` sin permisos sobre las tablas y `supabase db lint` sin errores. Aún no hay datos
 ni la app está conectada (etapas 2 y 3).
 
@@ -153,8 +153,36 @@ producciones y precios de mercado; el lector solo consulta.
 Aprobado el 2026-11-27: solo el propietario y el administrador aprueban el precio de góndola
 y **registran ventas**. El editor no vende. Anular o corregir una venta queda denegado.
 
+## Productos, compras, mermas y ventas de la app (S1, 2026-12-13)
+
+`20261213000000_productos_ventas_mermas.sql` pone al día el servidor con lo que la app ya
+guarda en sus JSON, para que la sincronización tenga dónde guardarlo:
+
+| JSON de la app | Tabla | Cómo se escribe |
+|---|---|---|
+| `productos.json` | `productos` | insert/update por columnas; stock y costos de compras los calcula el servidor |
+| (campo «stock» de la ficha) | `conteos_productos` | insert: fija el stock en el orden en que llega |
+| `compras.json` | `compras_productos` | insert; anular con `anular_compra_producto(id)` |
+| `mermas.json` | `mermas` | insert; corregir cantidad, motivo, fecha y nota; borrado lógico |
+| `ventas.json` | `boletas` + `boleta_lineas` | solo `registrar_venta(jsonb)` y `anular_venta(id)` |
+| `confirmaciones_unidades.json` | `confirmaciones_unidades` | una por insumo; `confirmada = false` al quitarla |
+
+- Mismas reglas y mismo redondeo que la app («mitad al par», `privado.redondear_par`). Las
+  pruebas (`productos_ventas.test.sql`) usan valores calculados con el código de la app.
+- Las funciones del servidor que mueven stock o costos no suben la `version` del producto,
+  para no crear conflictos falsos. Las ediciones del usuario sí la suben.
+- Registrar y anular son idempotentes: un reintento de la cola no aplica nada dos veces.
+- Un movimiento sobre un producto ya eliminado se guarda igual, pero no mueve su stock (igual
+  que la app). Así no se pierde una venta hecha sin conexión.
+- Permisos: crear y modificar, propietario, administrador y editor; eliminar y anular,
+  propietario y administrador; vender, propietario y administrador. El lector ve los
+  productos, pero no las compras, las mermas ni las ventas, porque llevan costos.
+- `public.ventas` (venta directa de insumos, 2026-11-27) queda igual y la app no la usa.
+
 ## Pendiente
 
+- Primera subida de los datos de un teléfono (S4): las compras antiguas no deben volver a
+  sumar stock. Hace falta una carga inicial que copie el estado tal como está.
 - Migrar los datos reales: requiere el informe de duplicados y unidades (D3/D6).
 - Cliente de sincronización (cola de `models/db.py` → API REST de Supabase).
 - Pantallas de venta y de precios (lista con «margen bajo» y botón para aprobar el sugerido).

@@ -39,7 +39,9 @@ for prueba in "$DIR"/tests/database/*.test.sql; do
         grep -vE '^ok |^$' <<<"$salida" || true
     fi
 done
-for d in $(ls -r "$DIR"/rollback/*.down.sql); do psql_ < "$d" 2>/dev/null; done
+for d in $(ls -r "$DIR"/rollback/*.down.sql); do
+    psql_ < "$d" >/dev/null || { echo "falló el DOWN $(basename "$d")"; exit 1; }
+done
 restos=$(psql_ -tAc "select count(*) from pg_tables where schemaname = 'public'")
 echo "DOWN aplicado: quedan $restos tablas en public"
 [ "$restos" = "0" ] || fallos=1

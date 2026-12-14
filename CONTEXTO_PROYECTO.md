@@ -1187,3 +1187,40 @@ much iteration done before the next frame» durante `herramientas/prueba_app.py`
 pasan. Revisar en una etapa de rendimiento.
 También propuesto y sin decidir: indicadores económicos (dólar, euro, UF, IPC) desde
 mindicador.cl, que exigiría agregar el permiso de internet a la app.
+
+### 8.16 SQLite y sincronización con Supabase (aprobado, 2026-12-13)
+
+El autor autorizó el 2026-12-13 pasar los datos a SQLite y sincronizarlos con Supabase. Con eso
+levanta la regla «No migres los archivos JSON a SQLite todavía». Ese día también creó el
+proyecto de Supabase en la nube y autorizó aplicar las migraciones.
+
+**Etapas** (una rama y un commit del autor por etapa; cada una pasa todas las pruebas):
+
+- **S1. Poner al día Postgres.** Hecha (2026-12-13). Agrega `20261213000000_productos_ventas_mermas.sql`
+  con productos, conteos, compras de productos, mermas, boletas y confirmaciones de unidades.
+  Usa las mismas reglas y el mismo redondeo que la app (ver `supabase/README.md`).
+- S2. SQLite completo y el traspaso desde los JSON. Trabaja sobre una copia, entrega un informe
+  y nunca modifica los JSON (D3/D6).
+- S3. La app usa SQLite sin cambiar lo que ven las pantallas. D5, el escandallo, la
+  rentabilidad y la confirmación de unidades no se tocan.
+- S4. Sincronización (cola, envío, descarga, detección de conflictos) e indicador de estado.
+- S5. Pantalla para resolver conflictos (D7.2).
+
+**Propuesto por Claude el 2026-12-13.** El autor respondió «empecemos S1»; las decisiones de
+S2 a S5 se confirman al empezar cada etapa.
+
+- Se sincronizan los ingredientes, los preparados y sus recetas, los productos, las compras,
+  las mermas y las ventas. Las fotos quedan para más adelante.
+- Se sincroniza al abrir la app, unos segundos después de cada cambio, cada 5 minutos y con
+  un botón «Sincronizar ahora».
+- Solo hay conflictos en lo que se edita: ingredientes, preparados, productos y mermas.
+  Las compras y las ventas no se editan, se anulan.
+- Resuelven los conflictos el propietario y el administrador.
+- Los insumos sin unidad confirmada pasan tal como están (8.14, propuesta 2).
+- El traspaso se hace al abrir la versión nueva, después de un respaldo automático.
+- Los usuarios locales (`usuarios.json`) no se suben: en la nube, cada persona es su cuenta de
+  Supabase y su rol en el negocio.
+
+**Infraestructura.** El CLI de Supabase v3 apunta por defecto a la pila local. En este equipo
+esa pila puede ser la de otro proyecto. Por eso `supabase/config.toml` usa puertos propios y
+las migraciones se aplican solo con `supabase/migrar_nube.sh`, que siempre usa `--remote`.
