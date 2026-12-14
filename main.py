@@ -43,10 +43,13 @@ def cerrar_ventana_superior():
         if getattr(widget, "_is_open", True) is False or getattr(widget, "_cerrando_por_atras", False):
             continue
         if isinstance(widget, (MDDialog, MDDropdownMenu)):
-            widget._cerrando_por_atras = True
+            _marcar_cerrando(widget)
             widget.dismiss()
             return True
         if isinstance(widget, ModalView):
+            # ModalView sigue «abierto» hasta que termina su animación de cierre: sin esta marca, el
+            # bucle de redibujar() lo cerraba sin fin y la app quedaba pegada (panel lateral del teléfono)
+            _marcar_cerrando(widget)
             selector = next((w for w in widget.walk(restrict=True) if isinstance(w, MDFileManager)), None)
             if selector is not None:
                 selector.close()  # para subir de carpeta está la flecha de su propia barra
@@ -54,6 +57,13 @@ def cerrar_ventana_superior():
                 widget.dismiss()
             return True
     return False
+
+
+def _marcar_cerrando(widget):
+    """Marca la ventana como «cerrándose» mientras dura la animación. Se limpia después porque
+    algunas se vuelven a abrir (el panel lateral es siempre el mismo)."""
+    widget._cerrando_por_atras = True
+    Clock.schedule_once(lambda dt: setattr(widget, "_cerrando_por_atras", False), 1.0)
 
 
 def pantalla_error_datos(mensaje):
@@ -145,8 +155,12 @@ class SmartCostApp(MDApp):
 
     def redibujar(self, oscuro):
         """Vuelve a crear las pantallas con la otra paleta, en la misma pantalla y con la misma sesión."""
-        while cerrar_ventana_superior():  # diálogos y menús abiertos encima
-            pass
+        for w in list(Window.children):  # panel lateral y otros ModalView: se van ya, sin animación
+            if isinstance(w, ModalView) and w._is_open:
+                w.dismiss(animation=False, force=True)
+        for _ in range(20):  # diálogos y menús abiertos encima (con tope: nunca sin fin)
+            if not cerrar_ventana_superior():
+                break
         actual = self.sm.current
         self.oscuro = tema.aplicar(oscuro, self)
         viejo = self.root

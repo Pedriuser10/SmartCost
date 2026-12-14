@@ -820,6 +820,11 @@ class PruebaApp(main.SmartCostApp):
         from views import estilo
         self._modo_inicial = estilo.OSCURO
         self._raiz_antes = self.root
+        # en el teléfono la barra va en un panel superpuesto: se cambia el modo con el panel abierto,
+        # como lo hace una persona (antes, eso dejaba la app pegada en un ciclo infinito)
+        self._con_panel = self.root.barra.parent is not self.root.fila
+        if self._con_panel:
+            self.root.abrir_panel()
         self.root.barra.seg_tema.elegir("oscuro")
 
     def paso_10zo_modo_oscuro_aplicado(self):
@@ -828,6 +833,13 @@ class PruebaApp(main.SmartCostApp):
         # si el sistema ya estaba oscuro no hay nada que redibujar
         verificar("«Oscuro» deja la app en modo oscuro", estilo.OSCURO and self.theme_cls.theme_style == "Dark"
                   and (self.root is not self._raiz_antes or self._modo_inicial), f"{estilo.OSCURO} / {self.theme_cls.theme_style}")
+        redibujo = self.root is not self._raiz_antes
+        # llegar aquí ya prueba que no quedó pegada; si redibujó, el panel de antes quedó cerrado
+        verificar("cambiar de modo con el panel lateral abierto no deja la app pegada y cierra el panel",
+                  not (self._con_panel and redibujo) or not self._raiz_antes.panel._is_open,
+                  f"panel={self._con_panel} redibujo={redibujo}")
+        if self._con_panel and not redibujo:
+            self.root.panel.dismiss(animation=False)  # sin cambio de modo el panel sigue abierto: se cierra
         verificar("al cambiar de modo sigue en la misma pantalla y con la sesión", self.root.current == "menu_visual"
                   and self.root.barra.lbl_cuenta.text.startswith("chef_prueba"), self.root.current)
         with open(os.path.join(DATOS, "datos", tema.NOMBRE_ARCHIVO), encoding="utf-8") as f:
@@ -861,6 +873,9 @@ class PruebaApp(main.SmartCostApp):
                   getattr(usuarios, "btn_conectar", None) is not None and usuarios.btn_conectar.parent is not None,
                   usuarios.lbl_nube.text)
         usuarios.btn_conectar.dispatch("on_release")
+
+    def paso_10zt2_esperar_google(self):
+        pass  # el navegador simulado y la consulta a la nube corren en otros hilos: se les da tiempo
 
     def paso_10zu_crear_negocio_nube(self):
         usuarios = self._pantalla("usuarios")

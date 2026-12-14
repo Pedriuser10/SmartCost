@@ -1147,6 +1147,11 @@ tests` y `python3 herramientas/prueba_app.py` a 1280 y 432 px):
      paleta. No cambia ningún cálculo ni dato.
    - En el PC, «Automático» es claro; `SMARTCOST_TEMA_SISTEMA=oscuro` simula un teléfono en modo
      oscuro para las pruebas. Pasos 10zn a 10zr de `herramientas/prueba_app.py`.
+   - Corrección (2026-12-12, visto en el teléfono): cambiar de modo con el panel lateral abierto
+     dejaba la app pegada (CPU al 100 % y memoria creciendo hasta «no responde»). `ModalView` sigue
+     «abierto» mientras dura su animación de cierre y el bucle de `redibujar()` lo cerraba sin fin.
+     Ahora los `ModalView` se cierran sin animación antes de redibujar, el bucle tiene tope y la
+     prueba 10zn abre el panel en tamaño teléfono antes de cambiar de modo.
 14. Cuentas de Google e invitaciones por correo, etapa 1 de la nube (2026-12-12, pedido del autor:
    «integrar Google para que se creen sus cuentas, y que el propietario comparta invitaciones por
    correo»). Rama `feature/google-invitaciones`. **Ningún proyecto Supabase real está creado ni
