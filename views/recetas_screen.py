@@ -530,8 +530,27 @@ class RecetasScreen(MDScreen):
         set_texto_boton(self.selector_insumo_btn, insumo["nombre"])
         self.menu.dismiss()
         costo_1, unidad_uso, confirmado = self._costo_unitario_preview(insumo, 1)
+        # Sincroniza el botón selector con la unidad del ingrediente (ej. kg, lt, un)
+        u_norm = self._normalizar_unidad(unidad_uso)
+        if u_norm in ("g", "kg", "ml", "lt", "un"):
+            self._unidad_receta_sel = u_norm
+            set_texto_boton(self.selector_unidad_btn, u_norm)
         nota = "" if confirmado else " · recuerda confirmar unidad"
         self._avisar(f"Cantidad en {unidad_uso} (costo unitario: {e.pesos(costo_1)} / {unidad_uso}{nota})")
+
+    def _normalizar_unidad(self, u):
+        u = (u or "").strip().lower()
+        if u in ("g", "gr", "grs", "gramo", "gramos"):
+            return "g"
+        if u in ("kg", "kilo", "kilos", "kilogramo", "kilogramos"):
+            return "kg"
+        if u in ("ml", "mililitro", "mililitros", "cc"):
+            return "ml"
+        if u in ("l", "lt", "lts", "litro", "litros"):
+            return "lt"
+        if u in ("u", "un", "ud", "unidad", "unidades"):
+            return "un"
+        return u
 
     def _abrir_selector_unidad_receta(self, boton):
         items = [
@@ -545,6 +564,7 @@ class RecetasScreen(MDScreen):
         self._unidad_receta_sel = unidad
         set_texto_boton(self.selector_unidad_btn, unidad)
         self.menu.dismiss()
+
     def _agregar_ingrediente_temp(self):
         if not self._insumo_seleccionado:
             self._avisar("Selecciona un ingrediente primero.")
@@ -558,12 +578,14 @@ class RecetasScreen(MDScreen):
             self._avisar("Ingresa una cantidad mayor a 0.")
             return
 
-        # Convierte según la unidad elegida en el selector (ej. 150 g -> 0.15 kg si la receta usa kg)
-        _, unidad_base, _ = self._costo_unitario_preview(self._insumo_seleccionado, 1)
-        u_sel = getattr(self, "_unidad_receta_sel", unidad_base)
-        factores = {"g": 1, "kg": 1000, "ml": 1, "lt": 1000, "l": 1000, "un": 1}
+        # Normaliza tanto la unidad base como la elegida para convertir g <-> kg y ml <-> lt
+        _, unidad_base_raw, _ = self._costo_unitario_preview(self._insumo_seleccionado, 1)
+        unidad_base = self._normalizar_unidad(unidad_base_raw)
+        u_sel = self._normalizar_unidad(getattr(self, "_unidad_receta_sel", unidad_base))
+
+        factores = {"g": 1.0, "kg": 1000.0, "ml": 1.0, "lt": 1000.0, "un": 1.0}
         if u_sel in factores and unidad_base in factores and u_sel != unidad_base:
-            if (u_sel in ("g", "kg") and unidad_base in ("g", "kg")) or (u_sel in ("ml", "lt", "l") and unidad_base in ("ml", "lt", "l")):
+            if (u_sel in ("g", "kg") and unidad_base in ("g", "kg")) or (u_sel in ("ml", "lt") and unidad_base in ("ml", "lt")):
                 cant = cant * factores[u_sel] / factores[unidad_base]
 
         existente = next((x for x in self._receta_temp if x["insumo"]["id"] == self._insumo_seleccionado["id"]), None)
@@ -634,6 +656,28 @@ class RecetasScreen(MDScreen):
         if precio_venta < 0:
             self._avisar("El precio no puede ser negativo.")
             return
+
+        # Auto-confirma unidades sugeridas para que la lista principal divida igual que la vista previa
+        try:
+            datos_conf = confirmaciones.cargar()
+        except confirmaciones.ErrorConfirmacion:
+            datos_conf = {"confirmaciones": {}}
+        datos_conf.setdefault("confirmaciones", {})
+        hubo_cambios_conf = False
+        for item in self._receta_temp:
+            ins = item["insumo"]
+            if not confirmaciones.confirmacion(ins, datos_conf):
+                sug = confirmaciones.sugerir(ins["unidad"])
+                if sug and sug.contenido > 0:
+                    datos_conf["confirmaciones"][str(ins["id"])] = {
+                        "unidad_texto": ins["unidad"],
+                        "contenido": float(sug.contenido),
+                        "unidad_contenido": sug.unidad_contenido,
+                        "unidad_receta": sug.unidad_receta,
+                    }
+                    hubo_cambios_conf = True
+        if hubo_cambios_conf:
+            confirmaciones._guardar(datos_conf)
 
         if self._plato_editando:
             plato_id = self._plato_editando["id"]

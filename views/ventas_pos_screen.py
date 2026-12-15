@@ -465,7 +465,7 @@ class VentasPOSScreen(MDScreen):
     def _finalizar_venta_db(self):
         db = pos_service.obtener_db()
         items_productos = []
-        items_todos = []
+        items_platos = []
         for pid, entry in self.carrito.items():
             prod = entry["producto"]
             item_dict = {
@@ -474,13 +474,44 @@ class VentasPOSScreen(MDScreen):
                 "precio_unitario": prod["precio_venta"],
                 "nombre": prod["nombre"],
             }
-            items_todos.append(item_dict)
-            if not prod.get("es_plato"):
+            if prod.get("es_plato") or pid < 0:
+                items_platos.append(item_dict)
+            else:
                 items_productos.append(item_dict)
 
-        db.procesar_carrito_pos(items_todos, medio_pago=self.medio_pago, descuento_total=self.descuento)
         if items_productos:
+            db.procesar_carrito_pos(items_productos, medio_pago=self.medio_pago, descuento_total=self.descuento)
             pos_service.descontar_stock_en_productos(items_productos)
+
+        if items_platos:
+            from models import storage
+            from datetime import datetime
+            ventas = storage.get_ventas() if hasattr(storage, "get_ventas") else []
+            subtotal_platos = sum(i["cantidad"] * i["precio_unitario"] for i in items_platos)
+            desc = self.descuento if not items_productos else 0
+            total_platos = max(0, subtotal_platos - desc)
+            nueva_venta = {
+                "id": (ventas[-1]["id"] + 1) if ventas else 1,
+                "fecha": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                "medio_pago": self.medio_pago,
+                "descuento": desc,
+                "total": total_platos,
+                "items": [
+                    {
+                        "nombre": i["nombre"],
+                        "cantidad": i["cantidad"],
+                        "precio_unitario": i["precio_unitario"],
+                        "subtotal": i["cantidad"] * i["precio_unitario"],
+                    }
+                    for i in items_platos
+                ],
+            }
+            if hasattr(storage, "add_venta"):
+                storage.add_venta(nueva_venta)
+            elif hasattr(storage, "guardar_ventas"):
+                ventas.append(nueva_venta)
+                storage.guardar_ventas(ventas)
+
         self._limpiar_carrito()
         self.lbl_estado_carrito.text = "✓ Venta procesada y registrada en el historial"
     # ---------- VINCULAR CÓDIGO DE BARRAS E HISTORIAL ----------

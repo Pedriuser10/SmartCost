@@ -64,6 +64,14 @@ class Escandallo:
 def _costo(insumo, cantidad, formula, conf):
     precio = _d(insumo["precio"])
     f = factor_merma(insumo.get("merma_pct"), formula)
+    if not conf:
+        sug = confirmaciones.sugerir(insumo.get("unidad", ""))
+        if sug and sug.contenido > 0:
+            conf = {
+                "contenido": sug.contenido,
+                "unidad_contenido": sug.unidad_contenido,
+                "unidad_receta": sug.unidad_receta,
+            }
     if conf:
         contenido = _d(conf["contenido"]) * UNIDADES[conf["unidad_contenido"]][2]
         return cantidad * UNIDADES[conf["unidad_receta"]][2] * precio / contenido * f
