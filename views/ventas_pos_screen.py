@@ -13,9 +13,11 @@ from kivymd.uix.label import MDIcon
 from kivymd.uix.screen import MDScreen
 from kivymd.uix.textfield import MDTextField
 from services import pos_service, tienda_service
-
+from kivymd.uix.boxlayout import MDBoxLayout
 from services import pos_service
 from views import estilo as e
+from models import storage
+from services import pos_service, tienda_service
 
 
 class VentasPOSScreen(MDScreen):
@@ -158,14 +160,32 @@ class VentasPOSScreen(MDScreen):
 
     # ---------- LÓGICA DE ESCANEO Y BÚSQUEDA ----------
 
+    def _buscar_todo_pos(self, q):
+        """Combina productos de reventa (SQLite POS) y preparados (storage.get_platos)."""
+        db = pos_service.obtener_db()
+        resultados = list(db.buscar_productos_pos(q))
+        termino = (q or "").strip().lower()
+        for plato in storage.get_platos():
+            nombre = plato.get("nombre", "")
+            sku_plato = f"PLAT-{plato['id']}"
+            if not termino or termino in nombre.lower() or termino in sku_plato.lower():
+                resultados.append({
+                    "id": -int(plato["id"]),
+                    "plato_id": plato["id"],
+                    "es_plato": True,
+                    "nombre": f"{nombre} (Preparado)",
+                    "codigo_barra": sku_plato,
+                    "stock_actual": 999,
+                    "precio_venta": plato.get("precio_venta", 0),
+                })
+        return resultados
+
     def _al_presionar_enter(self, campo):
         texto = (campo.text or "").strip()
         if not texto:
             return
-        db = pos_service.obtener_db()
-        resultados = db.buscar_productos_pos(texto)
+        resultados = self._buscar_todo_pos(texto)
         if resultados:
-            # Si hay coincidencia exacta por código de barra o solo 1 resultado, se agrega directo
             self._agregar_al_carrito(resultados[0])
             campo.text = ""
             self._ocultar_sugerencias()
@@ -182,18 +202,18 @@ class VentasPOSScreen(MDScreen):
         if not q:
             self._ocultar_sugerencias()
             return
-        db = pos_service.obtener_db()
-        resultados = db.buscar_productos_pos(q)
+        resultados = self._buscar_todo_pos(q)
         self.lista_sugerencias.clear_widgets()
         if not resultados:
             self._ocultar_sugerencias()
             return
 
         for prod in resultados[:6]:
+            stock_col = "Receta" if prod.get("es_plato") else f"Stock: {prod['stock_actual']}"
             fila = e.fila_tabla(
                 [
                     e.celda(f"{prod['nombre']}  [color=#71717A]({prod['codigo_barra']})[/color]", markup=True),
-                    e.celda(f"Stock: {prod['stock_actual']}", ancho=dp(90), color=e.TEXTO_TENUE, estilo="pequeno"),
+                    e.celda(stock_col, ancho=dp(90), color=e.TEXTO_TENUE, estilo="pequeno"),
                     e.celda(e.pesos(prod["precio_venta"]), ancho=dp(90), alin="right", negrita=True, color=e.ACENTO),
                 ],
                 al_tocar=lambda p=prod: self._seleccionar_sugerencia(p),
@@ -390,9 +410,9 @@ class VentasPOSScreen(MDScreen):
         alto_modal = dp(430) if es_transferencia else dp(310)
 
         modal = ModalView(size_hint=(None, None), size=(dp(440), alto_modal), background_color=(0, 0, 0, 0))
-        caja = MDCard(
-            style="filled", theme_bg_color="Custom", md_bg_color=e.BLANCO,
-            radius=[dp(16)], orientation="vertical", padding=dp(24), spacing=dp(12)
+        caja = MDBoxLayout(
+            md_bg_color=e.BLANCO, radius=[dp(16)],
+            orientation="vertical", padding=dp(24), spacing=dp(12)
         )
         caja.add_widget(e.etiqueta(titulo_mp, "titulo", negrita=True))
         caja.add_widget(e.etiqueta(f"Total a transferir: {e.pesos(total)}" if es_transferencia else f"Monto enviado a cobro: {e.pesos(total)}", "grande", e.ACENTO, negrita=True))
@@ -400,9 +420,8 @@ class VentasPOSScreen(MDScreen):
         if es_transferencia:
             datos = tienda_service.obtener_datos_tienda()
             if datos.get("numero_cuenta") or datos.get("rut"):
-                ficha = MDCard(
-                    style="outlined", theme_bg_color="Custom", md_bg_color=e.FONDO,
-                    theme_line_color="Custom", line_color=e.BORDE, radius=[dp(10)],
+                ficha = MDBoxLayout(
+                    md_bg_color=e.FONDO, line_color=e.BORDE, line_width=1, radius=[dp(10)],
                     orientation="vertical", adaptive_height=True, padding=dp(14), spacing=dp(4)
                 )
                 if datos.get("nombre_tienda"):
@@ -445,18 +464,25 @@ class VentasPOSScreen(MDScreen):
 
     def _finalizar_venta_db(self):
         db = pos_service.obtener_db()
-        items = [
-            {
-                "insumo_id": pid,
+        items_productos = []
+        items_todos = []
+        for pid, entry in self.carrito.items():
+            prod = entry["producto"]
+            item_dict = {
+                "insumo_id": abs(pid),
                 "cantidad": entry["cantidad"],
-                "precio_unitario": entry["producto"]["precio_venta"],
+                "precio_unitario": prod["precio_venta"],
+                "nombre": prod["nombre"],
             }
-            for pid, entry in self.carrito.items()
-        ]
-        res = db.procesar_carrito_pos(items, medio_pago=self.medio_pago, descuento_total=self.descuento)
-        pos_service.descontar_stock_en_productos(res["items"])
+            items_todos.append(item_dict)
+            if not prod.get("es_plato"):
+                items_productos.append(item_dict)
+
+        db.procesar_carrito_pos(items_todos, medio_pago=self.medio_pago, descuento_total=self.descuento)
+        if items_productos:
+            pos_service.descontar_stock_en_productos(items_productos)
         self._limpiar_carrito()
-        self.lbl_estado_carrito.text = "✓ Venta procesada y stock descontado automáticamente"
+        self.lbl_estado_carrito.text = "✓ Venta procesada y registrada en el historial"
     # ---------- VINCULAR CÓDIGO DE BARRAS E HISTORIAL ----------
 
     def _abrir_modal_vincular(self):

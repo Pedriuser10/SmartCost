@@ -32,9 +32,6 @@ GRUPOS = [
     ]),
    ("OPERACIÓN", [
         ("ventas_pos", "Punto de Venta", "barcode-scan"),
-        ("inventario", "Inventario", "warehouse", PROXIMAMENTE),
-        ("compras", "Compras", "cart-outline", PROXIMAMENTE),
-        ("mermas", "Mermas y pérdidas", "delete-outline", PROXIMAMENTE),
     ]),
     ("HERRAMIENTAS", [
         ("confirmar_unidades", "Unidades", "scale-balance"),

@@ -78,8 +78,19 @@ def _cargar_datos():
     if not os.path.exists(archivo):
         return {"insumos": [], "platos": [], "next_insumo_id": 1, "next_plato_id": 1, "next_rel_id": 1}
     with open(archivo, "r", encoding="utf-8") as f:
-        return json.load(f)
-
+        datos = json.load(f)
+    if not isinstance(datos, dict):
+        datos = {}
+    datos.setdefault("insumos", [])
+    datos.setdefault("platos", [])
+    datos.setdefault("next_insumo_id", max((i.get("id", 0) for i in datos["insumos"]), default=0) + 1)
+    datos.setdefault("next_plato_id", max((p.get("id", 0) for p in datos["platos"]), default=0) + 1)
+    max_rel = max(
+        (ing.get("rel_id", 0) for p in datos["platos"] for ing in p.get("ingredientes", [])),
+        default=0
+    )
+    datos.setdefault("next_rel_id", max_rel + 1)
+    return datos
 
 def _guardar_datos(datos):
     archivo = rutas.archivo_app()

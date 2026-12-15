@@ -1,6 +1,9 @@
 {
+  "version": 1,
   "insumos": [],
   "platos": [],
+  "productos": [],
+  "plato_insumos": [],
   "next_insumo_id": 1,
   "next_plato_id": 1,
   "next_rel_id": 1

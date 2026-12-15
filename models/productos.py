@@ -46,10 +46,21 @@ def cargar():
             datos = json.load(f)
     except (ValueError, UnicodeDecodeError) as e:
         raise ErrorProducto(f"El archivo de productos está dañado ({e}); no se modifica.") from None
-    if (not isinstance(datos, dict) or datos.get("version") != VERSION
-            or not isinstance(datos.get("productos"), list) or not isinstance(datos.get("next_id"), int)):
-        raise ErrorProducto("El archivo de productos tiene un formato desconocido; no se modifica.")
-    return datos
+
+    if isinstance(datos, list):
+        datos = {"version": VERSION, "productos": datos}
+    if not isinstance(datos, dict) or not datos:
+        return {"version": VERSION, "productos": [], "next_id": 1}
+
+    productos = datos.get("productos")
+    if not isinstance(productos, list):
+        productos = []
+
+    next_id = datos.get("next_id")
+    if not isinstance(next_id, int):
+        next_id = max((p.get("id", 0) for p in productos if isinstance(p, dict)), default=0) + 1
+
+    return {"version": VERSION, "productos": productos, "next_id": next_id}
 
 
 def _guardar(datos):
@@ -113,6 +124,7 @@ def validar(datos, productos=(), id_propio=None):
         raise ErrorProducto(f"Ya existe un producto llamado «{nombre}».")
     limpio = {
         "nombre": nombre,
+        "codigo_barra": " ".join(str(datos.get("codigo_barra") or "").split())[:LARGO_MAXIMO],
         "categoria": " ".join(str(datos.get("categoria") or "").split())[:LARGO_MAXIMO],
         "unidad_venta": " ".join(str(datos.get("unidad_venta") or "").split())[:LARGO_MAXIMO] or "unidad",
         "costo": _numero(datos.get("costo"), "el costo de compra"),

@@ -58,12 +58,10 @@ class RecetasScreen(MDScreen):
         textos = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(4))
         textos.add_widget(e.etiqueta("Inicio / Recetas y preparados", "pequeno", e.TEXTO_TENUE))
         textos.add_widget(e.etiqueta("Recetas y preparados", "titulo", negrita=True))
-        self.cabecera.add_widget(textos)
-        acciones = self.acciones = MDBoxLayout(adaptive_size=True, spacing=dp(8), pos_hint={"center_y": 0.5})
         self.btn_unidades = e.boton("Confirmar unidades", lambda: setattr(self.manager, "current", "confirmar_unidades"),
                                     tipo="borde", ancho=dp(220))
-        self.btn_unidades.opacity = 0
-        self.btn_unidades.disabled = True
+        self.cabecera.add_widget(textos)
+        acciones = self.acciones = MDBoxLayout(adaptive_size=True, spacing=dp(8), pos_hint={"center_y": 0.5})
         self.btn_unidades.md_bg_color, self.btn_unidades.line_color = e.AMBAR_FONDO, e.get_color_from_hex("#FDE68A")
         self.btn_unidades._txt.text_color = e.AMBAR_TEXTO
         self.btn_agregar = e.boton("+ Agregar ingrediente", lambda: self.abrir_dialogo(), tipo="primario", ancho=dp(200))
@@ -75,9 +73,6 @@ class RecetasScreen(MDScreen):
         self.barra = MDBoxLayout(adaptive_height=True, spacing=dp(10))
         self.seg_modo = e.Segmentado(None, [("insumos", "Ingredientes"), ("platos", "Preparados")], self.cambiar_modo,
                                      activo="platos")
-        
-        self.seg_modo.opacity = 0
-        self.seg_modo.disabled = True
         self.barra.add_widget(self.seg_modo)
         self.barra.add_widget(Widget())
         self.seg_formula = e.Segmentado("Merma", [("actual", "× (1 + m)"), ("propuesta", "÷ (1 − m)")],
@@ -376,58 +371,255 @@ class RecetasScreen(MDScreen):
     def _abrir_dialogo_plato(self, plato=None):
         self._plato_editando = plato
         self._imagen_seleccionada = plato["imagen"] if plato else None
+        self._insumo_seleccionado = None
+        # Lista en memoria: [{"insumo": dict_insumo, "cantidad": float}]
+        self._receta_temp = []
+        if plato:
+            insumos_dict = {i["id"]: i for i in storage.get_insumos()}
+            for rel in storage.get_insumos_de_plato(plato["id"]):
+                ins = insumos_dict.get(rel["id"])
+                if ins:
+                    self._receta_temp.append({"insumo": ins, "cantidad": float(rel["cantidad"])})
 
-        self.nombre_field = MDTextField(MDTextFieldHintText(text="Nombre del preparado"), text=plato["nombre"] if plato else "")
+        self.nombre_field = MDTextField(
+            MDTextFieldHintText(text="Nombre del preparado"),
+            text=plato["nombre"] if plato else ""
+        )
         self.precio_field = MDTextField(
-            MDTextFieldHintText(text="Precio de venta"), text=str(plato["precio_venta"]) if plato else "", input_filter="float"
+            MDTextFieldHintText(text="Precio de venta"),
+            text=str(plato["precio_venta"]) if plato else "",
+            input_filter="float"
         )
-        self.mano_obra_field = MDTextField(
-            MDTextFieldHintText(text="Costo mano de obra"), text=str(plato["mano_obra"]) if plato else "0", input_filter="float"
-        )
+        self.precio_field.bind(text=lambda *_: self._recalcular_preview_plato())
 
         vista_foto = self._crear_vista_foto(storage.ruta_imagen(self._imagen_seleccionada))
-        self.elegir_foto_txt = MDButtonText(text="Cambiar foto" if self._imagen_seleccionada else "Elegir foto",
-                                            size_hint_y=None, height=dp(48))
+        self.elegir_foto_txt = MDButtonText(
+            text="Cambiar foto" if self._imagen_seleccionada else "Elegir foto",
+            size_hint_y=None, height=dp(44)
+        )
         elegir_foto_btn = MDButton(
-            self.elegir_foto_txt, style="text", size_hint_y=None, height=dp(48),
+            self.elegir_foto_txt, style="text", size_hint_y=None, height=dp(44),
             on_release=lambda x: self._abrir_selector_imagen()
         )
 
+        # Selector de ingredientes directo dentro del preparado
+        fila_agregar = MDBoxLayout(orientation="horizontal", spacing=dp(8), size_hint_y=None, height=dp(52))
+        self.selector_insumo_btn = MDButton(
+            MDButtonText(text="Elegir ingrediente"),
+            style="outlined",
+            size_hint_y=None, height=dp(48),
+            on_release=self._abrir_selector_insumo_plato
+        )
+        self.cantidad_field = MDTextField(
+            MDTextFieldHintText(text="Cant."),
+            input_filter="float",
+            size_hint_x=None, width=dp(75)
+        )
+        self._unidad_receta_sel = "un"
+        self.selector_unidad_btn = MDButton(
+            MDButtonText(text="un"),
+            style="outlined",
+            size_hint=(None, None), size=(dp(72), dp(48)),
+            on_release=self._abrir_selector_unidad_receta
+        )
+        btn_add_ing = MDButton(
+            MDButtonText(text="+ Añadir"),
+            style="filled",
+            size_hint_y=None, height=dp(48),
+            on_release=lambda *_: self._agregar_ingrediente_temp()
+        )
+        fila_agregar.add_widget(self.selector_insumo_btn)
+        fila_agregar.add_widget(self.cantidad_field)
+        fila_agregar.add_widget(self.selector_unidad_btn)
+        fila_agregar.add_widget(btn_add_ing)
+        self.lista_insumos_box = MDBoxLayout(orientation="vertical", spacing=dp(4), adaptive_height=True)
+        self.resumen_costo_lbl = MDLabel(
+            text="Costo ingredientes: $0 · Define un precio de venta",
+            size_hint_y=None, height=dp(26),
+            font_style="Body", role="medium", bold=True,
+            theme_text_color="Custom", text_color=e.ACENTO
+        )
         self.estado_form = self._etiqueta_estado()
-        content = MDBoxLayout(orientation="vertical", spacing=dp(10), size_hint_y=None, height=dp(414))
-        content.add_widget(vista_foto)
-        content.add_widget(elegir_foto_btn)
-        for f in (self.nombre_field, self.precio_field, self.mano_obra_field, self.estado_form):
-            content.add_widget(f)
 
-        botones = [
-            MDButton(MDButtonText(text="CANCELAR", size_hint_y=None, height=dp(48)), style="text", size_hint_y=None, height=dp(48), on_release=lambda x: self.dialog.dismiss()),
-            MDButton(MDButtonText(text="GUARDAR", size_hint_y=None, height=dp(48)), style="text", size_hint_y=None, height=dp(48), on_release=lambda x: self._guardar_plato()),
-        ]
+        cuerpo_scroll = MDBoxLayout(orientation="vertical", spacing=dp(10), adaptive_height=True)
+        cuerpo_scroll.add_widget(vista_foto)
+        cuerpo_scroll.add_widget(elegir_foto_btn)
+        cuerpo_scroll.add_widget(self.nombre_field)
+        cuerpo_scroll.add_widget(MDLabel(
+            text="Ingredientes de la receta:", bold=True, size_hint_y=None, height=dp(22),
+            theme_text_color="Custom", text_color=e.TITULO
+        ))
+        cuerpo_scroll.add_widget(fila_agregar)
+        cuerpo_scroll.add_widget(self.lista_insumos_box)
+        cuerpo_scroll.add_widget(self.resumen_costo_lbl)
+        cuerpo_scroll.add_widget(self.precio_field)
+        cuerpo_scroll.add_widget(self.estado_form)
+
         if plato:
-            # ELIMINAR e INSUMOS van en una fila propia: los cuatro botones juntos no caben en
-            # el ancho de un teléfono y GUARDAR quedaba fuera de la pantalla
-            acciones = MDBoxLayout(size_hint_y=None, height=dp(48), spacing=dp(8))
-            acciones.add_widget(MDButton(
-                MDButtonText(text="INSUMOS", size_hint_y=None, height=dp(48)), style="text", size_hint_y=None, height=dp(48),
-                on_release=lambda x: self._abrir_gestion_insumos(plato)
-            ))
-            acciones.add_widget(MDButton(
-                MDButtonText(text="ELIMINAR", size_hint_y=None, height=dp(48)), style="text", size_hint_y=None, height=dp(48),
+            cuerpo_scroll.add_widget(MDButton(
+                MDButtonText(text="ELIMINAR PREPARADO", size_hint_y=None, height=dp(44)),
+                style="text", size_hint_y=None, height=dp(44),
                 on_release=lambda x: self._confirmar(
                     f"¿Eliminar el preparado '{plato['nombre']}' y su receta?",
                     lambda: self._eliminar_plato(plato["id"]),
                 ),
             ))
-            content.add_widget(acciones)
-            content.height += dp(58)
+
+        scroll_dialogo = MDScrollView(size_hint_y=None, height=dp(460), do_scroll_x=False)
+        scroll_dialogo.add_widget(cuerpo_scroll)
+
+        botones = [
+            MDButton(MDButtonText(text="CANCELAR", size_hint_y=None, height=dp(48)), style="text",
+                     on_release=lambda x: self.dialog.dismiss()),
+            MDButton(MDButtonText(text="GUARDAR", size_hint_y=None, height=dp(48)), style="text",
+                     on_release=lambda x: self._guardar_plato()),
+        ]
 
         self.dialog = MDDialog(
             MDDialogHeadlineText(text="Editar preparado" if plato else "Nuevo preparado"),
-            MDDialogContentContainer(content),
+            MDDialogContentContainer(scroll_dialogo),
             MDDialogButtonContainer(*botones)
         )
+        self._refrescar_receta_temp()
         self.dialog.open()
+
+    def _abrir_selector_insumo_plato(self, boton):
+        insumos = storage.get_insumos()
+        if not insumos:
+            self._avisar("Primero crea ingredientes en la pestaña 'Ingredientes'.")
+            return
+        items = [
+            {
+                "text": f"{ins['nombre']} ({e.pesos(ins['precio'])} / {ins['unidad']})",
+                "on_release": lambda i=ins: self._seleccionar_insumo_plato(i)
+            }
+            for ins in insumos
+        ]
+        self.menu = MDDropdownMenu(caller=boton, items=items, width_mult=4)
+        self.menu.open()
+
+    def _costo_unitario_preview(self, insumo, cantidad):
+        """Calcula el costo exacto usando la misma fórmula de services/escandallo.py."""
+        from decimal import Decimal
+        from services import escandallo
+        from services.calculo_costos import UNIDADES
+
+        try:
+            datos_conf = confirmaciones.cargar()
+        except confirmaciones.ErrorConfirmacion:
+            datos_conf = {"confirmaciones": {}}
+
+        conf = confirmaciones.confirmacion(insumo, datos_conf)
+        if conf:
+            costo = escandallo._costo(insumo, Decimal(str(cantidad)), self.formula, conf)
+            return float(costo), conf["unidad_receta"], True
+
+        sug = confirmaciones.sugerir(insumo["unidad"])
+        if sug and sug.contenido > 0:
+            precio = Decimal(str(insumo["precio"]))
+            f = escandallo.factor_merma(insumo.get("merma_pct"), self.formula)
+            contenido = Decimal(str(sug.contenido)) * UNIDADES[sug.unidad_contenido][2]
+            costo = Decimal(str(cantidad)) * UNIDADES[sug.unidad_receta][2] * precio / contenido * f
+            return float(costo), sug.unidad_receta, False
+
+        costo = escandallo._costo(insumo, Decimal(str(cantidad)), self.formula, None)
+        return float(costo), insumo["unidad"], False
+
+    def _seleccionar_insumo_plato(self, insumo):
+        self._insumo_seleccionado = insumo
+        set_texto_boton(self.selector_insumo_btn, insumo["nombre"])
+        self.menu.dismiss()
+        costo_1, unidad_uso, confirmado = self._costo_unitario_preview(insumo, 1)
+        nota = "" if confirmado else " · recuerda confirmar unidad"
+        self._avisar(f"Cantidad en {unidad_uso} (costo unitario: {e.pesos(costo_1)} / {unidad_uso}{nota})")
+
+    def _abrir_selector_unidad_receta(self, boton):
+        items = [
+            {"text": u, "on_release": lambda val=u: self._elegir_unidad_receta(val)}
+            for u in ("g", "kg", "ml", "lt", "un")
+        ]
+        self.menu = MDDropdownMenu(caller=boton, items=items, width_mult=2)
+        self.menu.open()
+
+    def _elegir_unidad_receta(self, unidad):
+        self._unidad_receta_sel = unidad
+        set_texto_boton(self.selector_unidad_btn, unidad)
+        self.menu.dismiss()
+    def _agregar_ingrediente_temp(self):
+        if not self._insumo_seleccionado:
+            self._avisar("Selecciona un ingrediente primero.")
+            return
+        try:
+            cant = float(self.cantidad_field.text or 0)
+        except ValueError:
+            self._avisar("La cantidad debe ser un número.")
+            return
+        if cant <= 0:
+            self._avisar("Ingresa una cantidad mayor a 0.")
+            return
+
+        # Convierte según la unidad elegida en el selector (ej. 150 g -> 0.15 kg si la receta usa kg)
+        _, unidad_base, _ = self._costo_unitario_preview(self._insumo_seleccionado, 1)
+        u_sel = getattr(self, "_unidad_receta_sel", unidad_base)
+        factores = {"g": 1, "kg": 1000, "ml": 1, "lt": 1000, "l": 1000, "un": 1}
+        if u_sel in factores and unidad_base in factores and u_sel != unidad_base:
+            if (u_sel in ("g", "kg") and unidad_base in ("g", "kg")) or (u_sel in ("ml", "lt", "l") and unidad_base in ("ml", "lt", "l")):
+                cant = cant * factores[u_sel] / factores[unidad_base]
+
+        existente = next((x for x in self._receta_temp if x["insumo"]["id"] == self._insumo_seleccionado["id"]), None)
+        if existente:
+            existente["cantidad"] += cant
+        else:
+            self._receta_temp.append({"insumo": self._insumo_seleccionado, "cantidad": cant})
+        self.cantidad_field.text = ""
+        self._insumo_seleccionado = None
+        set_texto_boton(self.selector_insumo_btn, "Elegir ingrediente")
+        self._avisar("")
+        self._refrescar_receta_temp()
+
+    def _quitar_ingrediente_temp(self, idx):
+        self._receta_temp.pop(idx)
+        self._refrescar_receta_temp()
+
+    def _refrescar_receta_temp(self):
+        self.lista_insumos_box.clear_widgets()
+        for idx, item in enumerate(self._receta_temp):
+            ins = item["insumo"]
+            cant = item["cantidad"]
+            costo_item, unidad_uso, confirmado = self._costo_unitario_preview(ins, cant)
+            aviso = "" if confirmado else " *"
+            fila = MDBoxLayout(orientation="horizontal", size_hint_y=None, height=dp(32), spacing=dp(6))
+            fila.add_widget(MDLabel(
+                text=f"• {ins['nombre']} ({cant:g} {unidad_uso}) → {e.pesos(costo_item)}{aviso}",
+                font_style="Body", role="small"
+            ))
+            fila.add_widget(MDIconButton(
+                icon="close", style="standard",
+                on_release=lambda *_, i=idx: self._quitar_ingrediente_temp(i)
+            ))
+            self.lista_insumos_box.add_widget(fila)
+        self._recalcular_preview_plato()
+
+    def _recalcular_preview_plato(self):
+        costo_total = sum(
+            self._costo_unitario_preview(item["insumo"], item["cantidad"])[0]
+            for item in self._receta_temp
+        )
+        try:
+            precio_venta = float(self.precio_field.text or 0)
+        except ValueError:
+            precio_venta = 0
+        if precio_venta > 0:
+            ganancia = precio_venta - costo_total
+            margen = (ganancia / precio_venta) * 100
+            color = (0.13, 0.65, 0.35, 1) if ganancia >= 0 else (0.85, 0.25, 0.25, 1)
+            self.resumen_costo_lbl.text_color = color
+            self.resumen_costo_lbl.text = (
+                f"Costo total: {e.pesos(costo_total)} · Margen: {margen:.1f}% (ganas {e.pesos(ganancia)})"
+            )
+        else:
+            self.resumen_costo_lbl.text_color = e.ACENTO
+            self.resumen_costo_lbl.text = f"Costo ingredientes: {e.pesos(costo_total)} · Ingresa precio de venta"
 
     def _guardar_plato(self):
         nombre = self.nombre_field.text.strip()
@@ -436,25 +628,31 @@ class RecetasScreen(MDScreen):
             return
         try:
             precio_venta = float(self.precio_field.text or 0)
-            mano_obra = float(self.mano_obra_field.text or 0)
         except ValueError:
-            self._avisar("El precio y la mano de obra deben ser números.")
+            self._avisar("El precio de venta debe ser un número.")
             return
-        if precio_venta < 0 or mano_obra < 0:
-            self._avisar("Los montos no pueden ser negativos.")
+        if precio_venta < 0:
+            self._avisar("El precio no puede ser negativo.")
             return
+
         if self._plato_editando:
-            storage.update_plato(
-                self._plato_editando["id"], nombre, precio_venta, mano_obra, self._imagen_seleccionada
-            )
+            plato_id = self._plato_editando["id"]
+            storage.update_plato(plato_id, nombre, precio_venta, 0, self._imagen_seleccionada)
+            for rel in storage.get_insumos_de_plato(plato_id):
+                storage.quitar_insumo_de_plato(rel["rel_id"])
         else:
-            storage.add_plato(nombre, precio_venta, mano_obra, self._imagen_seleccionada)
+            nuevo = storage.add_plato(nombre, precio_venta, 0, self._imagen_seleccionada)
+            plato_id = nuevo["id"] if isinstance(nuevo, dict) else storage.get_platos()[-1]["id"]
             registrar_evento("plato_creado", {
                 "nombre_plato": nombre,
                 "precio_venta": precio_venta,
-                "costo_mano_obra": mano_obra,
+                "costo_mano_obra": 0,
                 "tiene_imagen": bool(self._imagen_seleccionada),
             })
+
+        for item in self._receta_temp:
+            storage.add_insumo_a_plato(plato_id, item["insumo"]["id"], item["cantidad"])
+
         self.dialog.dismiss()
         self.refrescar()
 
@@ -499,7 +697,10 @@ class RecetasScreen(MDScreen):
                 preview=True,
                 ext=list(EXTENSIONES_FOTO),
             )
-        self.file_manager.show(storage.imagenes_dir())
+        carpeta_inicio = os.path.expanduser("~/Pictures")
+        if not os.path.exists(carpeta_inicio):
+            carpeta_inicio = os.path.expanduser("~")
+        self.file_manager.show(carpeta_inicio)
 
     def _foto_de_galeria(self, nombre, contenido, error):
         if error:
